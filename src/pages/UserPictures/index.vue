@@ -18,6 +18,17 @@
         <a-button class="buttons" type="primary" v-if="selectedRowKeys.length > 0" @click="createCollection">
           Создать ссылку
         </a-button>
+        <!-- Штрихкоды (Code 128): выдать номера и напечатать этикетки -->
+        <a-dropdown :trigger="['click']">
+          <a-button class="buttons" :loading="barcodeBusy"><BarcodeOutlined /> Штрихкоды</a-button>
+          <template #overlay>
+            <a-menu @click="onBarcodeMenu">
+              <a-menu-item key="labels" :disabled="!selectedRowKeys.length">Печать этикеток выбранных{{ selectedRowKeys.length ? ` (${selectedRowKeys.length})` : '' }}</a-menu-item>
+              <a-menu-item key="create-selected" :disabled="!selectedRowKeys.length">Создать номера выбранным</a-menu-item>
+              <a-menu-item key="create-missing">Создать номера всем без штрихкода ({{ worksWithoutBarcode }})</a-menu-item>
+            </a-menu>
+          </template>
+        </a-dropdown>
         <a-radio-group v-if="!isMobile" v-model:value="viewMode" button-style="solid" class="view-switch">
           <a-radio-button value="table" title="Таблица"><UnorderedListOutlined /></a-radio-button>
           <a-radio-button value="tiles" title="Плитка"><AppstoreOutlined /></a-radio-button>
@@ -59,7 +70,7 @@
           max-tag-count="responsive" :options="tagFilterOptions" />
         <a-input-number v-model:value="filterPriceFrom" placeholder="Цена от" :min="0" style="width: 120px" />
         <a-input-number v-model:value="filterPriceTo" placeholder="Цена до" :min="0" style="width: 120px" />
-        <a-select v-model:value="filterSold" placeholder="Наличие" allowClear style="width: 150px"
+        <a-select v-if="hasSales()" v-model:value="filterSold" placeholder="Наличие" allowClear style="width: 150px"
           :options="soldFilterOptions" />
         <a-button v-if="isMobile && activeFiltersCount" type="link" class="filters-reset" @click="resetFilters">
           Сбросить фильтры
@@ -104,17 +115,18 @@
             <div class="work-card-artist">{{ getArtistName(record.artist) || 'Не указан' }}</div>
             <TagChips :ids="record.tags" small :max="3" class="work-card-tags" />
             <div v-if="record.price" class="work-card-price">{{ formatPrice(record.price) }} {{ getCurrencySymbol(record.currency) }}</div>
-            <span v-if="record.sale" class="sold-pill" :title="saleTitle(record.sale)">{{ soldLabel(record) }}</span>
+            <span v-if="record.sale && hasSales()" class="sold-pill" :title="saleTitle(record.sale)">{{ soldLabel(record) }}</span>
           </div>
 
           <div class="work-card-actions" @click.stop>
             <button class="icon-btn icon-btn-edit" title="Редактировать" @click="openEditPage(record)">
               <EditOutlined />
             </button>
-            <button class="icon-btn icon-btn-certificate" title="Сгенерировать сертификат" @click="openCertificatePreview(record)">
+            <button v-if="hasSales()" class="icon-btn icon-btn-certificate" title="Сгенерировать сертификат" @click="openCertificatePreview(record)">
               <SafetyCertificateOutlined />
             </button>
             <button
+              v-if="hasSales()"
               class="icon-btn icon-btn-sale"
               :class="{ 'icon-btn-sale-done': record.sale }"
               :title="saleButtonTitle(record)"
@@ -326,7 +338,7 @@
               <template v-else-if="col.dataIndex === 'price'">
                 <span v-if="sortedData[virtualRow.index].price" class="cell-clamp">{{ formatPrice(sortedData[virtualRow.index].price) }} {{ getCurrencySymbol(sortedData[virtualRow.index].currency) }}</span>
                 <span
-                  v-if="sortedData[virtualRow.index].sale"
+                  v-if="sortedData[virtualRow.index].sale && hasSales()"
                   class="sold-pill"
                   :title="saleTitle(sortedData[virtualRow.index].sale)"
                 >{{ soldLabel(sortedData[virtualRow.index]) }}</span>
@@ -336,6 +348,7 @@
                   <EditOutlined />
                 </button>
                 <button
+                  v-if="hasSales()"
                   class="icon-btn icon-btn-certificate"
                   title="Сгенерировать сертификат"
                   @click.stop="openCertificatePreview(sortedData[virtualRow.index])"
@@ -343,6 +356,7 @@
                   <SafetyCertificateOutlined />
                 </button>
                 <button
+                  v-if="hasSales()"
                   class="icon-btn icon-btn-sale"
                   :class="{ 'icon-btn-sale-done': sortedData[virtualRow.index].sale }"
                   :title="saleButtonTitle(sortedData[virtualRow.index])"
@@ -451,7 +465,7 @@
                     :class="statusPillClass(record.status)"
                     :style="getStatusColorStyle(record.status)"
                   >{{ getStatusName(record.status) }}</span>
-                  <span v-if="record.sale" class="sold-pill" :title="saleTitle(record.sale)">{{ soldLabel(record) }}</span>
+                  <span v-if="record.sale && hasSales()" class="sold-pill" :title="saleTitle(record.sale)">{{ soldLabel(record) }}</span>
                 </div>
                 <div class="work-card-price">
                   <template v-if="record.price">{{ formatPrice(record.price) }} {{ getCurrencySymbol(record.currency) }}</template>
@@ -463,10 +477,11 @@
                 <button class="icon-btn icon-btn-edit" title="Редактировать" @click="openEditPage(record)">
                   <EditOutlined />
                 </button>
-                <button class="icon-btn icon-btn-certificate" title="Сгенерировать сертификат" @click="openCertificatePreview(record)">
+                <button v-if="hasSales()" class="icon-btn icon-btn-certificate" title="Сгенерировать сертификат" @click="openCertificatePreview(record)">
                   <SafetyCertificateOutlined />
                 </button>
                 <button
+                  v-if="hasSales()"
                   class="icon-btn icon-btn-sale"
                   :class="{ 'icon-btn-sale-done': record.sale }"
                   :title="saleButtonTitle(record)"
@@ -485,6 +500,9 @@
     </div>
 
     <!-- Оформление/изменение/отмена продажи из колонки «Действия» -->
+    <!-- Печать этикеток со штрихкодом -->
+    <LabelsModal v-model:open="labelsOpen" :works="labelsWorks" @created="applyBarcodes" />
+
     <SaleModal
       v-model:open="saleModalOpen"
       :art-id="saleWork?.id"
@@ -530,7 +548,7 @@
 
           <TagChips :ids="previewWork.tags" class="preview-tags" />
 
-          <div v-if="previewWork.sale" class="preview-sold">{{ saleTitle(previewWork.sale) }}</div>
+          <div v-if="previewWork.sale && hasSales()" class="preview-sold">{{ saleTitle(previewWork.sale) }}</div>
           <div v-if="previewWork.price" class="preview-price">
             {{ formatPrice(previewWork.price) }} {{ getCurrencySymbol(previewWork.currency) }}
           </div>
@@ -576,11 +594,14 @@
 </template>
 
 <script setup>
+import { hasSales, priceLabel } from '@/services/roleFeatures.js'
+import LabelsModal from '@/components/LabelsModal.vue'
 import { ref, onMounted, onBeforeUnmount, computed, h, watch, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import { PictureOutlined, EditOutlined, DeleteOutlined, ImportOutlined, SafetyCertificateOutlined, DollarOutlined, SearchOutlined, FilterOutlined, LoadingOutlined, CaretUpOutlined, CaretDownOutlined, CheckOutlined, UnorderedListOutlined, AppstoreOutlined, CloseOutlined } from '@ant-design/icons-vue'
+import { BarcodeOutlined, PictureOutlined, EditOutlined, DeleteOutlined, ImportOutlined, SafetyCertificateOutlined, DollarOutlined, SearchOutlined, FilterOutlined, LoadingOutlined, CaretUpOutlined, CaretDownOutlined, CheckOutlined, UnorderedListOutlined, AppstoreOutlined, CloseOutlined } from '@ant-design/icons-vue'
 import { Modal, message } from 'ant-design-vue'
+import apiClient from '@/services/api.js'
 import { useRouter } from 'vue-router'
 import CertificatePreviewModal from '@/components/CertificatePreviewModal.vue'
 import SaleModal from '@/components/SaleModal.vue'
@@ -715,6 +736,54 @@ const statusMap = ref({})
 const locationMap = ref({})
 
 // Функции для получения названий по ID (с кешированием)
+// === Штрихкоды и этикетки ===
+const hasBarcodes = computed(() => artWorkStore.listArtWorks.some(w => w.barcode))
+const worksWithoutBarcode = computed(() => artWorkStore.listArtWorks.filter(w => !w.barcode).length)
+const labelsOpen = ref(false)
+const labelsWorks = ref([])
+const barcodeBusy = ref(false)
+
+function applyBarcodes(codes) {
+  for (const w of artWorkStore.listArtWorks) if (codes[w.id]) w.barcode = codes[w.id]
+  labelsWorks.value = labelsWorks.value.map(w => (codes[w.id] ? { ...w, barcode: codes[w.id] } : w))
+}
+
+async function requestBarcodes(body) {
+  barcodeBusy.value = true
+  try {
+    const { data } = await apiClient.post('/api/v1/art/art-objects/barcodes', body, { offlineQueue: false })
+    const codes = data?.codes || {}
+    applyBarcodes(codes)
+    const n = Object.keys(codes).length
+    message.success(n ? `Создано штрихкодов: ${n}` : 'У выбранных работ штрихкоды уже есть')
+  } catch (e) {
+    message.error(e?.isOfflineBlocked ? 'Нет интернета — номера выдаёт сервер' : (e?.response?.data?.error || 'Не удалось создать штрихкоды'))
+  } finally {
+    barcodeBusy.value = false
+  }
+}
+
+function onBarcodeMenu({ key }) {
+  if (key === 'create-selected') return requestBarcodes({ ids: [...selectedRowKeys.value] })
+  if (key === 'create-missing') {
+    if (!worksWithoutBarcode.value) return message.info('У всех работ уже есть штрихкод')
+    return Modal.confirm({
+      title: `Создать штрихкоды для ${worksWithoutBarcode.value} работ?`,
+      content: 'Каждой работе без номера будет выдан номер вида AC-000123. Уже существующие номера не меняются.',
+      okText: 'Создать',
+      cancelText: 'Отмена',
+      onOk: () => requestBarcodes({ missing_only: true }),
+    })
+  }
+  if (key === 'labels') {
+    const ids = new Set(selectedRowKeys.value)
+    labelsWorks.value = artWorkStore.listArtWorks.filter(w => ids.has(w.id)).map(w => ({
+      id: w.id, name: w.name, barcode: w.barcode || null, artistName: getArtistName(w.artist) || '', size: w.size || '', year: w.year || '',
+    }))
+    labelsOpen.value = true
+  }
+}
+
 const getArtistName = (artistId) => {
   if (!artistId) return ''
   if (artistMap.value[artistId]) return artistMap.value[artistId]
@@ -927,7 +996,8 @@ const filteredData = computed(() => {
 
   if (filterNameSearch.value.trim()) {
     const query = filterNameSearch.value.trim().toLowerCase()
-    result = result.filter(item => (item.name || '').toLowerCase().includes(query))
+    // по названию и по штрихкоду / инв. номеру
+    result = result.filter(item => (item.name || '').toLowerCase().includes(query) || (item.barcode || '').toLowerCase().includes(query))
   }
 
   if (filterArtist.value?.length) {
@@ -994,7 +1064,9 @@ const columns = computed(() => [
   { title: 'Локация', dataIndex: 'location', key: 'location', width: '8%', sorter: (a, b) => getLocationName(a.location).localeCompare(getLocationName(b.location), 'ru') },
   { title: 'Статус', dataIndex: 'status', key: 'status', width: '9%', sorter: (a, b) => getStatusName(a.status).localeCompare(getStatusName(b.status), 'ru') },
   { title: 'Теги', dataIndex: 'tags', key: 'tags', width: '10%', sorter: (a, b) => tagNames(a).localeCompare(tagNames(b), 'ru') },
-  { title: 'Стоимость', dataIndex: 'price', key: 'price', width: '9%', sorter: (a, b) => a.price - b.price },
+  { title: priceLabel(), dataIndex: 'price', key: 'price', width: '9%', sorter: (a, b) => a.price - b.price },
+  // штрихкод — колонка появляется, когда он есть хотя бы у одной работы
+  ...(hasBarcodes.value ? [{ title: 'Штрихкод', dataIndex: 'barcode', key: 'barcode', width: '8%', sorter: (a, b) => (a.barcode || '').localeCompare(b.barcode || '', 'ru', { numeric: true }) }] : []),
   { title: 'Действия', dataIndex: 'actions', key: 'actions', width: '10%' },
 ])
 

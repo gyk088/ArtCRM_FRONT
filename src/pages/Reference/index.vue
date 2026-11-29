@@ -9,6 +9,19 @@
     </div>
 
     <a-tabs v-model:activeKey="activeTab" class="reference-tabs">
+      <!-- Коллекционер: художники — простым списком (раздела «Мои художники» у него нет) -->
+      <a-tab-pane v-if="isCollector()" key="artists" tab="Художники">
+        <ReferenceEntityPanel
+          :store="artistStore"
+          list-field="listArtists"
+          load-action="getListArtists"
+          create-action="createArtist"
+          update-action="updateArtist"
+          delete-action="deleteArtist"
+          singular-label="художника"
+        />
+      </a-tab-pane>
+
       <a-tab-pane key="serias" tab="Серии">
         <ReferenceEntityPanel
           :store="seriaStore"
@@ -104,6 +117,8 @@
 </template>
 
 <script setup>
+import { isCollector } from '@/services/roleFeatures.js'
+import { useArtist } from '@/stores/artist.js'
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ReferenceEntityPanel from '@/components/ReferenceEntityPanel.vue'
@@ -124,6 +139,7 @@ const mediaStore = useMedia()
 const locationsStore = useLocations()
 const statusesStore = useStatuses()
 const tagsStore = useTags()
+const artistStore = useArtist()
 const contactSourceStore = useContactSource()
 const contactCategoryStore = useContactCategory()
 
@@ -134,7 +150,7 @@ const route = useRoute()
 // Художники переехали в раздел «Мои художники» — старые ссылки ?tab=artists ведут туда
 const router = useRouter()
 if (route.query.tab === 'artists' && !isArtist.value) router.replace({ name: 'artists' })
-const activeTab = ref(route.query.tab && route.query.tab !== 'artists' ? String(route.query.tab) : 'serias')
+const activeTab = ref(route.query.tab && (route.query.tab !== 'artists' || isCollector()) ? String(route.query.tab) : (isCollector() ? 'artists' : 'serias'))
 </script>
 
 <style scoped>

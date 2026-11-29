@@ -28,7 +28,7 @@ const DEVICE_ONLY_KEY = 'artcrm-device-only'
 // Зависимости с запасом: лишняя перезагрузка безопаснее устаревших данных.
 const W = 'works', A = 'artists', S = 'sales', C = 'collections', L = 'links', E = 'exhibitions'
 const K = 'contacts', N = 'notes', T = 'tasks', R = 'reports', F = 'files', D = 'dicts'
-const P = 'portfolios', X = 'texts', U = 'team', NF = 'notifications'
+const P = 'portfolios', X = 'texts', U = 'team', NF = 'notifications', I = 'inventory'
 const SECTION_RULES = [
   [/^\/api\/v1\/(collections|exhibitions)\/public\//, null],
   [/^\/api\/v1\/art\/art-objects(\/|$)/, [W, S, A, D, C, E, K]],
@@ -45,11 +45,13 @@ const SECTION_RULES = [
   [/^\/api\/v1\/reports(\/|$)/, [R, S, W, A, K, U, D]],
   [/^\/api\/v1\/sales(\/|$)/, [S, W, K, U, A]],
   [/^\/api\/v1\/tasks(\/|$)/, [T, A, U, F, N]],
+  [/^\/api\/v1\/inventories\/[^/]+\/export$/, null],
+  [/^\/api\/v1\/inventories(\/|$)/, [I, W, F, U, D]],
   [/^\/api\/v1\/users\/[^/]+$/, [U]],
   [/^\/api\/v1\/(bio|cv)(\/|$)/, [X, U]],
 ]
 
-const ALL_SECTIONS = [W, A, S, C, L, E, K, N, T, R, F, D, P, X, U, NF]
+const ALL_SECTIONS = [W, A, S, C, L, E, K, N, T, R, F, D, P, X, U, NF, I]
 
 /** Разделы, от которых зависит ответ по этому адресу (null — всегда с сервера) */
 export function sectionsFor(path) {

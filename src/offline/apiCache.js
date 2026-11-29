@@ -10,7 +10,7 @@ import axios from 'axios'
 import { idbGet, idbPut } from './db.js'
 import { markOffline, markOnline } from './network.js'
 import { getUser } from '@/services/auth.js'
-import { enqueue, enqueueFile, matchRule, newKey } from './outbox.js'
+import { enqueue, enqueueFile, matchRule, newKey, applyInventoryResponse } from './outbox.js'
 import { isMaintenanceError, maintenanceText, reportMaintenance } from '@/services/maintenance.js'
 import { sectionsFor, getVersions, knownVersions, pickVersions, sameVersions, sameLocalVersions, invalidateVersions, markChanged, isDeviceOnly } from './syncState.js'
 
@@ -171,6 +171,12 @@ function afterMutation(resp, path) {
   if (resp && resp.status >= 200 && resp.status < 300) {
     markChanged(path)
     invalidateVersions()
+    // инвентаризация: отметка с сетью — сразу в сохранённую проверку
+    if (path.startsWith('/api/v1/inventories/')) {
+      let data = resp.data
+      if (typeof data === 'string') { try { data = JSON.parse(data) } catch { data = null } }
+      applyInventoryResponse(path, data).catch(() => {})
+    }
   }
   return resp
 }

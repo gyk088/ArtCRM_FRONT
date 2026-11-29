@@ -2,6 +2,7 @@
 // основные списки (они сохраняются кешем API — см. apiCache.js) и
 // миниатюры работ (их сохраняет service worker). Тогда офлайн откроются
 // даже те разделы, в которые с сетью не заходили.
+import { canRequest } from '@/services/roleFeatures.js'
 import apiClient from '@/services/api.js'
 import { getToken } from '@/services/auth.js'
 import { idbGet, idbPut } from './db.js'
@@ -30,6 +31,7 @@ export const LISTS = [
   '/api/v1/tasks/statuses',
   '/api/v1/file/folder',
   '/api/v1/sales/sellers',
+  '/api/v1/inventories',
 ]
 
 const MAX_THUMBS = 3000
@@ -68,6 +70,7 @@ export async function prefetchForOffline({ force = false } = {}) {
     const soldIds = []
     for (const url of LISTS) {
       if (!navigator.onLine) return
+      if (!canRequest(url)) continue // раздел закрыт для роли (коллекционер)
       try {
         const { data } = await apiClient.get(url)
         if (url === '/api/v1/art/art-objects' && Array.isArray(data)) {

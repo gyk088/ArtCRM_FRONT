@@ -3,14 +3,16 @@ export const ROLES = {
     SUPER_ADMIN: 'super_admin',
     GALLERY: 'gallery',
     MANAGER: 'manager',
-    ARTIST: 'artist'
+    ARTIST: 'artist',
+    COLLECTOR: 'collector'
 }
 
 export const TEXT_ROLES = {
     super_admin: "Супер-админ",
     gallery: "Галерея",
     manager: "Менеджер",
-    artist: "Художник"
+    artist: "Художник",
+    collector: "Коллекционер"
 }
 
 // Адрес бэкенда (API и раздача загруженных файлов /files) — задаётся

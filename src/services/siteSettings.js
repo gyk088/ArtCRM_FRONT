@@ -30,6 +30,9 @@ export const DEFAULT_PUBLIC = {
     gallery: 30,
     galleryManager: 15,
     galleryManagersDefault: 2,
+    // тариф «Коллекционер» — со своей валютой (остальные — в currency)
+    collector: 1500,
+    collectorCurrency: 'RUB',
   },
   texts: null,
   contacts: { email: '', telegram: '', phone: '' },
@@ -85,8 +88,13 @@ export function loadSiteSettings(force = false) {
 
 // === Цены ===
 
-export function formatPrice(amount, pricing = site.pricing) {
-  const cur = CURRENCIES[pricing.currency] || CURRENCIES.USD
+// Цена в другой валюте, чем основная (тариф «Коллекционер»): знак — как
+// принято для этой валюты, а не по настройке основной (₽ — после числа, $ — перед)
+const SYMBOL_AFTER = new Set(['RUB', 'BYN', 'KZT'])
+
+export function formatPrice(amount, pricing = site.pricing, currency = pricing.currency) {
+  const cur = CURRENCIES[currency] || CURRENCIES.USD
+  if (currency !== pricing.currency) pricing = { ...pricing, symbolPosition: SYMBOL_AFTER.has(currency) ? 'after' : 'before' }
   // 1 200 ₽, 2,5 € — с разделителем тысяч (неразрывный пробел)
   const n = (Math.round(Number(amount || 0) * 100) / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 }).replace(/\s/g, '\u00a0')
   return pricing.symbolPosition === 'after' ? `${n} ${cur.symbol}` : `${cur.symbol}${n}`
@@ -102,7 +110,9 @@ export function fillText(text, extra = {}, pricing = site.pricing) {
     manager_unlimited: formatPrice(p.managerUnlimited, p),
     gallery: formatPrice(p.gallery, p),
     gallery_manager: formatPrice(p.galleryManager, p),
+    // самая низкая — среди тарифов основной валюты (коллекционер — в своей, не смешиваем)
     min_price: formatPrice(Math.min(p.artist, p.manager, p.managerUnlimited, p.gallery), p),
+    collector: formatPrice(p.collector ?? 1500, p, p.collectorCurrency || 'RUB'),
     manager_limit: String(p.managerLimit),
     currency_in: (CURRENCIES[p.currency] || CURRENCIES.USD).in,
     ...extra,
@@ -116,6 +126,7 @@ export const PLACEHOLDERS = [
   ['{manager_unlimited}', 'цена «Менеджер без ограничений»'],
   ['{gallery}', 'цена «Галерея»'],
   ['{gallery_manager}', 'цена менеджера в галерее'],
+  ['{collector}', 'цена «Коллекционер» (в своей валюте)'],
   ['{min_price}', 'самая низкая цена'],
   ['{manager_limit}', 'лимит художников у менеджера'],
   ['{currency_in}', '«долларах США», «рублях»…'],
@@ -130,6 +141,7 @@ export function planLabels(pricing = site.pricing) {
     manager: `Менеджер, до ${pricing.managerLimit} художников — ${f(pricing.manager)}/мес`,
     manager_unlimited: `Менеджер без ограничений — ${f(pricing.managerUnlimited)}/мес`,
     gallery: `Галерея — ${f(pricing.gallery)}/мес + ${f(pricing.galleryManager)} за менеджера`,
+    collector: `Коллекционер — ${formatPrice(pricing.collector ?? 1500, pricing, pricing.collectorCurrency || 'RUB')}/мес`,
   }
 }
 

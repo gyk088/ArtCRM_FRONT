@@ -30,6 +30,10 @@ export const RULES = [
   // фото и файлы: содержимое хранится в очереди (enqueueFile), см. offlineFiles.js
   { method: 'post', re: /^\/api\/v1\/file\/upload$/, type: 'file', op: 'create', label: 'Фото / файл' },
   { method: 'patch', re: new RegExp(`^/api/v1/file/${ID}/folder$`), type: 'file', op: 'update', label: 'Файл в папку' },
+  // инвентаризация: отметки по работам и «лишние» (сохранённая проверка
+  // обновляется на устройстве — прогресс виден без сети)
+  { method: 'put', re: new RegExp(`^/api/v1/inventories/${ID}/items/${ID}$`), type: 'inventoryItem', op: 'update', label: 'Инвентаризация' },
+  { method: 'post', re: new RegExp(`^/api/v1/inventories/${ID}/extras$`), type: 'inventoryExtra', op: 'create', label: 'Инвентаризация: лишняя работа' },
   { method: 'post', re: /^\/api\/v1\/sales$/, type: 'sale', op: 'create', label: 'Продажа' },
 ]
 
@@ -45,7 +49,7 @@ export function matchRule(method, path) {
   for (const rule of RULES) {
     if (rule.method !== m) continue
     const hit = rule.re.exec(path)
-    if (hit) return { rule, pathId: hit[1] || null }
+    if (hit) return { rule, pathId: hit[1] || null, pathIds: hit.slice(1) }
   }
   return null
 }
@@ -166,6 +170,84 @@ async function buildSale(body, tempId) {
   return sale
 }
 
+// === Инвентаризация без сети: правим сохранённую проверку ===
+const inventoryPath = (id) => `/api/v1/inventories/${id}`
+
+async function patchInventoryItem(invId, artId, data) {
+  const inv = await readCached(inventoryPath(invId))
+  const items = Array.isArray(inv?.items) ? inv.items : []
+  const idx = items.findIndex(i => i.art_id === artId)
+  const prev = idx >= 0 ? items[idx] : { art_id: artId, work: { id: artId } }
+  const pending = data.status === 'pending'
+  const item = {
+    ...prev,
+    ...data,
+    checked_at: pending ? null : new Date().toISOString(),
+    checked_by: pending ? null : me(),
+    _pending: true,
+  }
+  if ('photo_file_id' in data) item.photo = data.photo_file_id ? await findFileRef(data.photo_file_id) : null
+  if (inv && idx >= 0) {
+    items[idx] = item
+    await writeCached(inventoryPath(invId), { ...inv, items })
+  }
+  return item
+}
+
+/**
+ * Ответ сервера на отметку / «лишнюю» (с сетью) — в сохранённую на устройстве
+ * проверку, чтобы без сети после перезагрузки прогресс был актуальным.
+ */
+export async function applyInventoryResponse(path, data) {
+  const m = new RegExp(`^/api/v1/inventories/${ID}/(items|extras)`).exec(path)
+  if (!m || !data || typeof data !== 'object') return
+  const inv = await readCached(inventoryPath(m[1]))
+  if (!inv) return
+  if (m[2] === 'items' && Array.isArray(inv.items)) {
+    const i = inv.items.findIndex(x => x.art_id === data.art_id)
+    if (i >= 0) inv.items[i] = { ...inv.items[i], ...data }
+  } else if (m[2] === 'extras') {
+    const extras = Array.isArray(inv.extras) ? inv.extras : []
+    const i = extras.findIndex(e => e.id === data.id)
+    if (i >= 0) extras[i] = data
+    else extras.unshift(data)
+    inv.extras = extras
+  }
+  await writeCached(inventoryPath(m[1]), inv)
+}
+
+async function addInventoryExtra(invId, data, tempId) {
+  const inv = await readCached(inventoryPath(invId))
+  let work = null
+  if (data.art_id || data.code) {
+    const arts = await readCached('/api/v1/art/art-objects')
+    const code = String(data.code || '').toLowerCase()
+    const w = Array.isArray(arts) ? arts.find(a => (data.art_id && a.id === data.art_id) || (code && String(a.barcode || '').toLowerCase() === code)) : null
+    if (w) work = { id: w.id, name: w.name, barcode: w.barcode || null }
+  }
+  const extra = {
+    id: tempId,
+    code: data.code || null,
+    art_id: work?.id || data.art_id || null,
+    comment: data.comment || null,
+    work,
+    photo: data.photo_file_id ? await findFileRef(data.photo_file_id) : null,
+    photo_file_id: data.photo_file_id || null,
+    scanned_at: new Date().toISOString(),
+    scanned_by: me(),
+    _pending: true,
+  }
+  if (inv) {
+    const extras = Array.isArray(inv.extras) ? inv.extras : []
+    // тот же код или та же работа — не дублируем (как сервер)
+    const dup = extras.findIndex(e => (extra.art_id && e.art_id === extra.art_id) || (extra.code && String(e.code || '').toLowerCase() === String(extra.code).toLowerCase()))
+    if (dup >= 0) extras[dup] = { ...extras[dup], comment: extra.comment ?? extras[dup].comment, photo: extra.photo || extras[dup].photo }
+    else extras.unshift(extra)
+    await writeCached(inventoryPath(invId), { ...inv, extras })
+  }
+  return extra
+}
+
 // Обложка и доп. изображения работы для её копии на устройстве: в запросе
 // обложка — только avatar_id, описание файла (расширение для адреса
 // картинки) — с устройства, в том числе для фото, снятых без сети
@@ -217,7 +299,7 @@ export async function enqueueFile({ formData, key }) {
  * @returns {Promise<object>} данные ответа (запись после изменения)
  */
 export async function enqueue({ method, path, body, key, match }) {
-  const { rule, pathId } = match
+  const { rule, pathId, pathIds = [] } = match
   const now = new Date().toISOString()
   const data = body && typeof body === 'object' ? { ...body } : {}
   const sendBody = { ...data }
@@ -226,7 +308,16 @@ export async function enqueue({ method, path, body, key, match }) {
   let tempId = null
   let baseUtime = null
 
-  if (rule.op === 'create') {
+  if (rule.type === 'inventoryItem') {
+    // отметка по работе: id записи — «проверка:работа» (склейка правок одной отметки)
+    const [invId, artId] = pathIds
+    entityId = `${invId}:${artId}`
+    result = await patchInventoryItem(invId, artId, data)
+  } else if (rule.type === 'inventoryExtra') {
+    tempId = newKey()
+    entityId = tempId
+    result = await addInventoryExtra(pathIds[0], data, tempId)
+  } else if (rule.op === 'create') {
     tempId = newKey()
     entityId = tempId
     if (rule.type === 'sale') {

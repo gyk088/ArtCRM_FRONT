@@ -59,6 +59,19 @@ const router = createRouter({
       redirect: '/home/dashboard',
       children: [
       {
+        // Инвентаризация: проверки и сканирование штрихкодов (все роли)
+        path: 'inventory',
+        name: 'inventories',
+        component: () => import('@/pages/Inventories/index.vue'),
+        meta: { title: 'Инвентаризация' },
+      },
+      {
+        path: 'inventory/:id',
+        name: 'inventory',
+        component: () => import('@/pages/Inventory/index.vue'),
+        meta: { title: 'Инвентаризация' },
+      },
+      {
         path: 'dashboard',
           name: 'dashboard',
           component: () => import('@/pages/UserPictures/index.vue'),
@@ -181,6 +194,7 @@ const router = createRouter({
         name: 'reports',
         component: () => import('@/pages/Reports/index.vue'),
         meta: {
+          hiddenRoles: [ROLES.COLLECTOR],
             title: 'Отчёты',
           },
       }, {
@@ -188,6 +202,7 @@ const router = createRouter({
         name: 'report',
         component: () => import('@/pages/Report/index.vue'),
         meta: {
+          hiddenRoles: [ROLES.COLLECTOR],
             title: 'Отчёт',
           },
       }, {
@@ -197,7 +212,7 @@ const router = createRouter({
         meta: {
             title: 'Мои художники',
             // у художника с личным кабинетом нет своего каталога художников
-            hiddenRoles: [ROLES.ARTIST],
+            hiddenRoles: [ROLES.ARTIST, ROLES.COLLECTOR],
           },
       }, {
         path: 'artists/:id',
@@ -205,7 +220,7 @@ const router = createRouter({
         component: () => import('@/pages/Artist/index.vue'),
         meta: {
             title: 'Художник',
-            hiddenRoles: [ROLES.ARTIST],
+            hiddenRoles: [ROLES.ARTIST, ROLES.COLLECTOR],
           },
       }, {
         // Портфолио художника (создаётся во вкладке «Портфолио» карточки художника)
@@ -214,7 +229,7 @@ const router = createRouter({
         component: () => import('@/pages/Portfolio/index.vue'),
         meta: {
             title: 'Портфолио',
-            hiddenRoles: [ROLES.ARTIST],
+            hiddenRoles: [ROLES.ARTIST, ROLES.COLLECTOR],
           },
       }, {
         path: 'profile',
@@ -245,7 +260,7 @@ const router = createRouter({
         component: () => import('@/pages/AdminPanel/index.vue'),
         meta: {
             title: 'Админ-панель',
-            hiddenRoles: [ROLES.MANAGER, ROLES.ARTIST],
+            hiddenRoles: [ROLES.MANAGER, ROLES.ARTIST, ROLES.COLLECTOR],
           },
       },
     ],

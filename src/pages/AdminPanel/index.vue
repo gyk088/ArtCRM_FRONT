@@ -265,9 +265,10 @@
           <a-input-password v-model:value="createUserForm.password" placeholder="Не менее 6 символов" />
         </a-form-item>
         <a-form-item label="Роль">
-          <a-select v-model:value="createUserForm.role" :options="managedRoleOptions" />
+          <!-- коллекционера создаёт только супер-админ; в галерею он не входит -->
+          <a-select v-model:value="createUserForm.role" :options="isSuperAdminViewer ? createRoleOptionsSuper : managedRoleOptions" />
         </a-form-item>
-        <a-form-item v-if="isSuperAdminViewer" label="Галерея (необязательно)">
+        <a-form-item v-if="isSuperAdminViewer && createUserForm.role !== ROLES.COLLECTOR" label="Галерея (необязательно)">
           <a-select
             v-model:value="createUserForm.managed_by_gallery_id"
             :options="galleryOptions"
@@ -516,6 +517,8 @@ const managedRoleOptions = [
   { label: TEXT_ROLES[ROLES.MANAGER], value: ROLES.MANAGER },
   { label: TEXT_ROLES[ROLES.ARTIST], value: ROLES.ARTIST },
 ]
+// супер-админ создаёт ещё и коллекционеров (частная коллекция, без галереи)
+const createRoleOptionsSuper = [...managedRoleOptions, { label: TEXT_ROLES[ROLES.COLLECTOR], value: ROLES.COLLECTOR }]
 const galleryOptions = computed(() => adminStore.listUsers
   .filter(u => u.role === ROLES.GALLERY)
   .map(g => ({

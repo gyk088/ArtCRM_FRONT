@@ -241,11 +241,31 @@
               </a-form-item>
             </section>
 
+            <!-- Штрихкод / инвентарный номер (Code 128): авто AC-000123 или вручную -->
             <section class="form-section">
-              <div class="section-heading">Стоимость</div>
+              <div class="section-heading">Штрихкод / инв. номер</div>
+              <div class="barcode-row">
+                <a-input
+                  v-model:value="form.barcode"
+                  class="barcode-input"
+                  :maxlength="40"
+                  allow-clear
+                  placeholder="Например, AC-000123 или свой номер"
+                />
+                <a-tooltip :title="barcodeCreateHint">
+                  <a-button :loading="creatingBarcode" :disabled="!!barcodeCreateHint" @click="createBarcode">Создать</a-button>
+                </a-tooltip>
+              </div>
+              <p v-if="barcodeError" class="barcode-error">{{ barcodeError }}</p>
+              <BarcodeSvg v-else-if="form.barcode" :value="form.barcode" :height="44" class="barcode-preview" />
+              <p class="qty-hint">Номер печатается на этикетке (список работ → «Штрихкоды» → «Печать этикеток») и сканируется в «Инвентаризации».</p>
+            </section>
+
+            <section class="form-section">
+              <div class="section-heading">{{ priceLabel() }}</div>
 
               <div class="field-row">
-                <a-form-item label="Стоимость" class="field-half">
+                <a-form-item :label="priceLabel()" class="field-half">
                   <a-input-group compact class="price-group">
                     <a-input-number
                       v-model:value="form.price"
@@ -265,7 +285,7 @@
                 <a-form-item label="Тираж" class="field-half">
                   <a-input v-model:value="form.edition" placeholder="Например, 3/30, AP или тираж 30" :maxlength="100" allow-clear />
                 </a-form-item>
-                <a-form-item label="Экземпляров на продажу" class="field-half">
+                <a-form-item v-if="hasSales()" label="Экземпляров на продажу" class="field-half">
                   <a-input-number
                     v-model:value="form.quantity"
                     :min="1"
@@ -275,16 +295,19 @@
                   />
                 </a-form-item>
               </div>
-              <p class="qty-hint">
+              <p v-if="hasSales()" class="qty-hint">
                 Стоимость указывается за один экземпляр. Если экземпляров несколько, каждую продажу оформляйте
                 с количеством — цена посчитается как стоимость × количество, а работа будет «продана», когда
                 проданы все экземпляры.
               </p>
             </section>
 
+            <!-- последняя инвентаризация и история проверок -->
+            <WorkInventoryHistory v-if="!isNewWork && workLoaded" :art-id="workId" />
+
             <!-- Продажа сохраняется сразу (своим запросом), независимо от кнопки «Сохранить» -->
             <WorkSaleCard
-              v-if="!isNewWork && workLoaded"
+              v-if="!isNewWork && workLoaded && hasSales()"
               ref="saleCardRef"
               :art-id="workId"
               :price="form.price"
@@ -341,6 +364,11 @@ import { useArtist } from '@/stores/artist.js'
 import { useArtWork } from '@/stores/artWork.js'
 import FileUploader from "@/components/FileUploader.vue"
 import WorkSaleCard from '@/components/WorkSaleCard.vue'
+import { hasSales, priceLabel } from '@/services/roleFeatures.js'
+import BarcodeSvg from '@/components/BarcodeSvg.vue'
+import WorkInventoryHistory from '@/components/WorkInventoryHistory.vue'
+import apiClient from '@/services/api.js'
+import { network } from '@/offline/network.js'
 import { downloadFile } from '@/utils/downloadFile.js'
 import { getUser } from '@/services/auth.js'
 import { ROLES } from '@/services/const'
@@ -387,6 +415,41 @@ const { isMobile } = useIsMobile()
 const uploadTarget = ref('avatar')
 const formRef = ref(null)
 const isNewWork = computed(() => workId === 'new')
+
+// === Штрихкод ===
+const creatingBarcode = ref(false)
+const barcodeError = computed(() => {
+  const v = String(form.barcode || '').trim()
+  if (!v) return ''
+  if (v.length > 40) return 'Не длиннее 40 символов'
+  return /^[\x20-\x7E]+$/.test(v) ? '' : 'Только латиница, цифры и знаки — кириллицу штрихкод (Code 128) не кодирует'
+})
+// почему кнопка «Создать» недоступна (номер выдаёт сервер)
+const barcodeCreateHint = computed(() => {
+  if (isNewWork.value) return 'Номер выдаётся после сохранения работы — или впишите свой'
+  if (!network.online) return 'Нет интернета — номер выдаёт сервер. Впишите свой или создайте при подключении'
+  if (String(form.barcode || '').trim()) return 'У работы уже есть номер — очистите поле, чтобы выдать новый'
+  return ''
+})
+async function createBarcode() {
+  creatingBarcode.value = true
+  try {
+    const { data } = await apiClient.post('/api/v1/art/art-objects/barcodes', { ids: [workId] }, { offlineQueue: false })
+    const code = data?.codes?.[workId]
+    if (code) {
+      form.barcode = code
+      const w = artWorkStore.listArtWorks.find(x => x.id === workId)
+      if (w) w.barcode = code
+      message.success(`Штрихкод ${code} создан`)
+    } else {
+      message.info('У работы уже есть штрихкод — обновите страницу')
+    }
+  } catch (e) {
+    message.error(e?.response?.data?.error || 'Не удалось создать штрихкод')
+  } finally {
+    creatingBarcode.value = false
+  }
+}
 // Удалось ли загрузить редактируемую работу. Пока нет — сохранять нельзя:
 // иначе форма без id ушла бы в POST и создала копию работы вместо обновления.
 const workLoaded = ref(false)
@@ -423,6 +486,7 @@ const form = reactive({
   price: '',
   currency: 'RUB',
   edition: '',
+  barcode: '',
   quantity: null,
   collections: [],
   images: []
@@ -446,6 +510,8 @@ const getNameById = (id, store, listName) => {
 // сохранится; закрыли окно — статус остаётся прежним
 const saleCardRef = ref(null)
 watch(() => form.status, (value, prev) => {
+  // у коллекционера «Продана» — просто статус, оформления продажи нет
+  if (!hasSales()) return
   const sold = statusesStore.soldStatus
   if (!value || !sold || value !== sold.id || value === prev) return
   if (isNewWork.value) {
@@ -485,6 +551,7 @@ const loadArtWork = async () => {
         price: work.price || '',
         currency: work.currency || 'RUB',
         edition: work.edition || '',
+        barcode: work.barcode || '',
         quantity: work.quantity ?? null,
         collections: work.collections || [],
         images: work.images || [],
@@ -1006,6 +1073,10 @@ const saveChanges = async () => {
     message.error('Работа не загрузилась. Обновите страницу и попробуйте снова.')
     return
   }
+  if (barcodeError.value) {
+    message.warning(`Штрихкод: ${barcodeError.value}`)
+    return
+  }
   if (loading.value) return
 
   try {
@@ -1041,6 +1112,7 @@ const saveChanges = async () => {
       price: form.price ? parseFloat(form.price) : null,
       currency: form.currency,
       edition: form.edition?.trim() || null,
+      barcode: form.barcode?.trim() || null,
       quantity: form.quantity ? Number(form.quantity) : null,
       avatar_id: form.avatar?.id || null,
       images: form.images,
@@ -1706,5 +1778,27 @@ function goBack() {
   font-size: 10px;
   cursor: pointer;
   opacity: 0.7;
+}
+
+.barcode-row {
+  display: flex;
+  gap: 8px;
+}
+
+.barcode-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.barcode-preview {
+  display: block;
+  margin-top: 10px;
+  max-height: 80px;
+}
+
+.barcode-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #b4441c;
 }
 </style>

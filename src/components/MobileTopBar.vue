@@ -48,6 +48,8 @@ const TITLES = {
   'task-board': 'Задачи',
   notes: 'Заметки',
   note: 'Заметки',
+  inventories: 'Инвентаризация',
+  inventory: 'Инвентаризация',
   profile: 'Профиль',
   backup: 'Бекап',
   history: 'История изменений',

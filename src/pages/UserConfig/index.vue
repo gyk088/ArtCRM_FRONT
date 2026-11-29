@@ -117,8 +117,8 @@
         </div>
       </section>
 
-      <!-- Налоги: подставляются в новые отчёты о продажах -->
-      <section class="form-section">
+      <!-- Налоги: подставляются в новые отчёты о продажах (у коллекционера продаж нет) -->
+      <section v-if="hasSales()" class="form-section">
         <div class="section-heading">Налоги</div>
         <template v-if="taxFromGallery">
           <p class="section-hint tax-gallery-note">
@@ -247,6 +247,7 @@ import { getUser } from '@/services/auth.js'
 import MobileMenuButton from '@/components/MobileMenuButton.vue'
 import { DEFAULT_CERTIFICATE_HEADER_TEXT } from '@/utils/certificatePdf.js'
 import { TAX_BASE_OPTIONS } from '@/utils/tax.js'
+import { hasSales } from '@/services/roleFeatures.js'
 import { deviceMode, setDeviceOnly } from '@/offline/syncState.js'
 import apiClient from '@/services/api.js'
 import { ROLES } from '@/services/const'

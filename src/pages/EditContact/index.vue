@@ -97,7 +97,7 @@
 
             <template v-if="!isNewContact">
               <div class="works-group">
-                <div class="works-group-title">Уже купил</div>
+                <div class="works-group-title">{{ isCollector() ? 'Куплено у этого контакта' : 'Уже купил' }}</div>
                 <div v-if="purchasedWorks.length" class="works-list">
                   <div v-for="work in purchasedWorks" :key="work.id" class="work-chip">
                     <img v-if="work.avatar?.url" v-thumb="work.avatar" class="work-chip-img" />
@@ -212,6 +212,7 @@
 </template>
 
 <script setup>
+import { isCollector } from '@/services/roleFeatures.js'
 import HistoryButton from '@/components/HistoryButton.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

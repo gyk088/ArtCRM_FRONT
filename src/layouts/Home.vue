@@ -30,7 +30,7 @@
               <span>Мои Выставки</span>
             </a-menu-item>
 
-            <a-menu-item v-if="!isArtist" key="artists">
+            <a-menu-item v-if="!isArtist && !isCollectorRole" key="artists">
               <SkinOutlined />
               <span>Мои художники</span>
             </a-menu-item>
@@ -60,7 +60,7 @@
               <span>Контакты</span>
             </a-menu-item>
 
-            <a-menu-item key="reports">
+            <a-menu-item v-if="!isCollectorRole" key="reports">
               <BarChartOutlined />
               <span>Отчёты</span>
             </a-menu-item>
@@ -81,6 +81,17 @@
               <span>Заметки</span>
             </a-menu-item>
 
+
+            <!-- Инвентаризация: сканирование штрихкодов, проверка, что работы на месте -->
+
+            <a-menu-item key="inventories">
+
+              <ScanOutlined />
+
+              <span>Инвентаризация</span>
+
+            </a-menu-item>
+
             <a-menu-item key="profile">
               <IdcardOutlined />
               <span>Профиль</span>
@@ -91,7 +102,7 @@
               <span>Бекап</span>
             </a-menu-item>
 
-            <a-menu-item v-if="canSeeAdminPanel" key="history">
+            <a-menu-item v-if="canSeeAdminPanel || isCollectorRole" key="history">
               <HistoryOutlined />
               <span>История изменений</span>
             </a-menu-item>
@@ -167,7 +178,7 @@
               <span>Мои Выставки</span>
             </a-menu-item>
 
-            <a-menu-item v-if="!isArtist" key="artists">
+            <a-menu-item v-if="!isArtist && !isCollectorRole" key="artists">
               <SkinOutlined />
               <span>Мои художники</span>
             </a-menu-item>
@@ -197,7 +208,7 @@
               <span>Контакты</span>
             </a-menu-item>
 
-            <a-menu-item key="reports">
+            <a-menu-item v-if="!isCollectorRole" key="reports">
               <BarChartOutlined />
               <span>Отчёты</span>
             </a-menu-item>
@@ -218,6 +229,17 @@
               <span>Заметки</span>
             </a-menu-item>
 
+
+            <!-- Инвентаризация: сканирование штрихкодов, проверка, что работы на месте -->
+
+            <a-menu-item key="inventories">
+
+              <ScanOutlined />
+
+              <span>Инвентаризация</span>
+
+            </a-menu-item>
+
             <a-menu-item key="profile">
               <IdcardOutlined />
               <span>Профиль</span>
@@ -228,7 +250,7 @@
               <span>Бекап</span>
             </a-menu-item>
 
-            <a-menu-item v-if="canSeeAdminPanel" key="history">
+            <a-menu-item v-if="canSeeAdminPanel || isCollectorRole" key="history">
               <HistoryOutlined />
               <span>История изменений</span>
             </a-menu-item>
@@ -358,7 +380,8 @@ import {
   BellOutlined,
   CloudDownloadOutlined,
   HistoryOutlined,
-  SkinOutlined
+  SkinOutlined,
+  ScanOutlined
 } from '@ant-design/icons-vue'
 import { useNotifications, setNotificationNavigator } from '@/stores/notifications.js'
 import { syncState } from '@/offline/sync.js'
@@ -377,6 +400,8 @@ const filesDrawerWidth = computed(() => (isMobile.value ? '100%' : '600px'));
 const router = useRouter();
 const logoutLoading = ref(false);
 const isArtist = computed(() => getUser()?.role === ROLES.ARTIST);
+// коллекционер: без отчётов и «Моих художников» (services/roleFeatures.js)
+const isCollectorRole = computed(() => getUser()?.role === ROLES.COLLECTOR);
 const isSuperAdmin = computed(() => getUser()?.role === ROLES.SUPER_ADMIN);
 const isGallery = computed(() => getUser()?.role === ROLES.GALLERY);
 const canSeeAdminPanel = computed(() => isSuperAdmin.value || isGallery.value);
@@ -401,7 +426,7 @@ async function handleStopImpersonation() {
 }
 
 // Вложенные страницы подсвечивают пункт своего раздела
-const MENU_KEY_BY_ROUTE = { report: 'reports', note: 'notes', 'task-board': 'task-boards', artist: 'artists', portfolio: 'artists' };
+const MENU_KEY_BY_ROUTE = { report: 'reports', note: 'notes', 'task-board': 'task-boards', artist: 'artists', portfolio: 'artists', inventory: 'inventories' };
 const menuKeyFor = (name) => MENU_KEY_BY_ROUTE[name] || name;
 const selectedKey = ref(menuKeyFor(router.currentRoute.value.name));
 router.afterEach((to) => (selectedKey.value = menuKeyFor(to.name)));

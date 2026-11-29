@@ -521,6 +521,7 @@
 </template>
 
 <script setup>
+import { isCollector } from '@/services/roleFeatures.js'
 import { fileUrl as buildFileUrl } from '@/services/const.js'
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -637,7 +638,7 @@ const fieldToggles = [
   { key: 'media', label: 'Медиа' },
   { key: 'location', label: 'Локация' },
   { key: 'status', label: 'Статус' },
-  { key: 'price', label: 'Цена' },
+  { key: 'price', label: isCollector() ? 'Цена покупки' : 'Цена' },
 ]
 
 const form = reactive({
@@ -656,7 +657,8 @@ const form = reactive({
     media: true,
     location: true,
     status: true,
-    price: true,
+    // у коллекционера цену (покупки) по умолчанию не показываем
+    price: !isCollector(),
     // Инструменты публичной страницы (не поля работы, но переиспользуем
     // тот же visibleFields — так проще мёрджится при загрузке существующей
     // ссылки и не нужен отдельный payload на бэкенде).

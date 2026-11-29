@@ -78,12 +78,20 @@
               <span class="ss-label">Менеджеров в калькуляторе</span>
               <a-input-number v-model:value="draft.pricing.galleryManagersDefault" :min="0" :max="99" :precision="0" class="ss-num" />
             </label>
+            <label class="ss-field">
+              <span class="ss-label">Коллекционер (своя валюта)</span>
+              <a-input-group compact class="ss-collector">
+                <a-input-number v-model:value="draft.pricing.collector" :min="0" :max="1000000" :precision="2" style="width: 60%" />
+                <a-select v-model:value="draft.pricing.collectorCurrency" :options="currencyCodeOptions" style="width: 40%" />
+              </a-input-group>
+            </label>
           </div>
           <p class="ss-preview">
             На лендинге: художник <b>{{ fmt(draft.pricing.artist) }}</b> ·
             менеджер <b>{{ fmt(draft.pricing.manager) }}</b> (до {{ draft.pricing.managerLimit }}) / <b>{{ fmt(draft.pricing.managerUnlimited) }}</b> ·
             галерея <b>{{ fmt(draft.pricing.gallery) }}</b> + {{ fmt(draft.pricing.galleryManager) }} × менеджеры
-            (при {{ draft.pricing.galleryManagersDefault }} — {{ fmt(galleryExample) }})
+            (при {{ draft.pricing.galleryManagersDefault }} — {{ fmt(galleryExample) }}) ·
+            коллекционер <b>{{ fmtCollector }}</b>
           </p>
 
           <footer class="ss-card-foot">
@@ -182,6 +190,12 @@
                     <label class="ss-field"><span class="ss-label">Первый пункт — с лимитом</span><a-input v-model:value="tx.pricing.manager.limitedItem" :maxlength="200" /></label>
                     <label class="ss-field"><span class="ss-label">Первый пункт — без ограничений</span><a-input v-model:value="tx.pricing.manager.unlimitedItem" :maxlength="200" /></label>
                     <label class="ss-field"><span class="ss-label">Остальные пункты</span><LinesInput v-model:value="tx.pricing.manager.items" /></label>
+                  </div>
+                  <div class="ss-plan">
+                    <h5>Коллекционер · {{ fmtCollector }}</h5>
+                    <label class="ss-field"><span class="ss-label">Название</span><a-input v-model:value="tx.pricing.collector.name" :maxlength="60" /></label>
+                    <label class="ss-field"><span class="ss-label">Для кого</span><a-input v-model:value="tx.pricing.collector.for" :maxlength="200" /></label>
+                    <label class="ss-field"><span class="ss-label">Пункты</span><LinesInput v-model:value="tx.pricing.collector.items" /></label>
                   </div>
                   <div class="ss-plan">
                     <h5>Галерея · {{ fmt(draft.pricing.gallery) }}</h5>
@@ -446,6 +460,8 @@ const roleOptions = [
 ]
 const symbol = computed(() => (CURRENCIES[draft.pricing?.currency] || CURRENCIES.USD).symbol)
 const fmt = (n) => formatPrice(n ?? 0, draft.pricing)
+const fmtCollector = computed(() => formatPrice(draft.pricing?.collector ?? 0, draft.pricing, draft.pricing?.collectorCurrency || 'RUB'))
+const currencyCodeOptions = Object.entries(CURRENCIES).map(([value, c]) => ({ value, label: `${value} ${c.symbol}` }))
 const galleryExample = computed(() =>
   (draft.pricing?.gallery || 0) + (draft.pricing?.galleryManager || 0) * (draft.pricing?.galleryManagersDefault || 0))
 
@@ -457,7 +473,7 @@ function cleanTexts(t) {
   const c = clone(t)
   c.features.forEach(f => { f.items = cleanList(f.items) })
   c.mobile.items = cleanList(c.mobile.items)
-  for (const k of ['artist', 'manager', 'gallery']) c.pricing[k].items = cleanList(c.pricing[k].items)
+  for (const k of ['artist', 'manager', 'gallery', 'collector']) c.pricing[k].items = cleanList(c.pricing[k].items)
   c.faq = c.faq.map(q => ({ q: String(q.q || '').trim(), a: String(q.a || '').trim() })).filter(q => q.q)
   return c
 }
@@ -821,7 +837,7 @@ defineExpose({ anyDirty })
 
 .ss-plans {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 

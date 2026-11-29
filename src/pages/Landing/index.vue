@@ -152,6 +152,17 @@
             </ul>
             <button type="button" class="lp-btn lp-btn-ghost lp-btn-block" @click="choosePlan('gallery')">Выбрать</button>
           </div>
+
+          <!-- Коллекционер — своя валюта цены (pricing.collectorCurrency) -->
+          <div class="lp-plan">
+            <div class="lp-plan-name">{{ f(t.pricing.collector.name) }}</div>
+            <div class="lp-plan-for">{{ f(t.pricing.collector.for) }}</div>
+            <div class="lp-price"><b>{{ collectorPrice }}</b><span>/ мес</span></div>
+            <ul>
+              <li v-for="(item, j) in t.pricing.collector.items" :key="j">{{ f(item) }}</li>
+            </ul>
+            <button type="button" class="lp-btn lp-btn-ghost lp-btn-block" @click="choosePlan('collector')">Выбрать</button>
+          </div>
         </div>
       </div>
     </section>
@@ -255,6 +266,8 @@ const pricing = computed(() => site.pricing)
 const features = computed(() => t.value.features.filter(x => !x.hidden))
 const f = (text, extra) => fillText(text, extra, pricing.value)
 const price = (n) => formatPrice(n, pricing.value)
+const collectorPrice = computed(() =>
+  formatPrice(pricing.value.collector ?? 1500, pricing.value, pricing.value.collectorCurrency || 'RUB'))
 const PLAN_LABELS = computed(() => planLabels(pricing.value))
 
 const contactLinks = computed(() => {
@@ -736,9 +749,16 @@ h3 {
 /* === Тарифы === */
 .lp-plans {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
   align-items: stretch;
+}
+
+/* 4 тарифа: на средних экранах — по два в ряд */
+@media (max-width: 1200px) {
+  .lp-plans {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .lp-plan {

@@ -9,6 +9,7 @@
 //   4. скачиваем выбранное прямо в кеш service worker'а (те же кеши
 //      artcrm-thumbs / artcrm-images, из которых он отдаёт картинки офлайн).
 //      Положенные так файлы не вытесняются лимитом записей кеша.
+import { canRequest } from '@/services/roleFeatures.js'
 import { reactive } from 'vue'
 import apiClient from '@/services/api.js'
 import { getToken } from '@/services/auth.js'
@@ -40,6 +41,8 @@ const DETAILS = [
   { list: '/api/v1/art/artists', urls: id => [`/api/v1/art/artists/${id}`, `/api/v1/art/artists/${id}/overview`] },
   { list: '/api/v1/reports', urls: id => [`/api/v1/reports/${id}`, `/api/v1/reports/${id}/data`] },
   { list: '/api/v1/tasks/boards', urls: id => [`/api/v1/tasks/boards/${id}`] },
+  // инвентаризации — чтобы сканировать и отмечать без сети
+  { list: '/api/v1/inventories', urls: id => [`/api/v1/inventories/${id}`] },
 ]
 
 export const fullSync = reactive({
@@ -179,7 +182,8 @@ export async function startFullSync() {
     // 2. все данные
     fullSync.phase = 'data'
     const files = new Map()
-    const lists = [...LISTS, ...EXTRA_LISTS]
+    // разделы, закрытые для роли (коллекционер: отчёты, продажи…), не запрашиваем
+    const lists = [...LISTS, ...EXTRA_LISTS].filter(canRequest)
     fullSync.total = lists.length
     const listData = {}
     await pool(lists, DATA_CONCURRENCY, async (url) => { listData[url] = await load(url, files) })
@@ -187,7 +191,7 @@ export async function startFullSync() {
 
     const detailUrls = []
     for (const d of DETAILS) {
-      for (const item of asList(listData[d.list])) if (item?.id) detailUrls.push(...d.urls(item.id))
+      for (const item of asList(listData[d.list])) if (item?.id) detailUrls.push(...d.urls(item.id).filter(canRequest))
     }
     fullSync.total += detailUrls.length
     await pool(detailUrls, DATA_CONCURRENCY, (url) => load(url, files))
