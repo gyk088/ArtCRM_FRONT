@@ -312,7 +312,8 @@ export const useFile = defineStore('file', {
       try {
         const resp = await apiClient.put(`/api/v1/file/${fileId}`, { name, comment })
 
-        this.files = this.files.map(f => f.id === fileId ? resp.data : f)
+        // без сети ответ неполный (только папка) — дополняем, а не заменяем
+        this.files = this.files.map(f => f.id === fileId ? { ...f, ...resp.data } : f)
 
         return resp.data
       } catch (e) {
@@ -421,7 +422,8 @@ export const useFile = defineStore('file', {
       try {
         const resp = await apiClient.patch(`/api/v1/file/${fileId}/folder`, { folderId })
 
-        this.files = this.files.map(f => f.id === fileId ? resp.data : f)
+        // без сети ответ неполный (только папка) — дополняем, а не заменяем
+        this.files = this.files.map(f => f.id === fileId ? { ...f, ...resp.data } : f)
 
         return resp.data
       } catch (e) {

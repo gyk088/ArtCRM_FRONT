@@ -88,10 +88,19 @@ async function doSync() {
       if (item.baseUtime) headers['X-Base-Utime'] = item.baseUtime
       if (item.force) headers['X-Force'] = '1'
       try {
+        // фото/файл, загруженный без сети: содержимое хранится в очереди
+        let data = item.body
+        if (item.blob) {
+          data = new FormData()
+          data.append('name', item.body?.name || '')
+          data.append('comment', item.body?.comment || '')
+          data.append('file', item.blob, item.filename || 'file')
+          headers['Content-Type'] = 'multipart/form-data'
+        }
         const resp = await apiClient.request({
           method: item.method,
           url: item.url,
-          data: item.body,
+          data,
           headers,
           offlineQueue: false,
           offlineCache: false,

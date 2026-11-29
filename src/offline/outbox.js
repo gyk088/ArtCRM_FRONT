@@ -10,6 +10,7 @@
 // уже после того, как сервер сохранил изменение, повтор не задвоит его.
 import { idbGet, idbPut, idbGetAll } from './db.js'
 import { getUser } from '@/services/auth.js'
+import { describeOfflineFile, storeOfflineFile, findFileRef } from './offlineFiles.js'
 
 const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'
 
@@ -24,7 +25,11 @@ export const RULES = [
   { method: 'post', re: /^\/api\/v1\/art\/art-objects$/, type: 'art', op: 'create', list: '/api/v1/art/art-objects', label: 'Новая работа' },
   { method: 'put', re: /^\/api\/v1\/art\/art-objects$/, type: 'art', op: 'update', idFrom: 'body', list: '/api/v1/art/art-objects', label: 'Работа' },
   { method: 'put', re: new RegExp(`^/api/v1/art/art-objects/${ID}$`), type: 'art', op: 'update', list: '/api/v1/art/art-objects', label: 'Работа' },
+  { method: 'post', re: /^\/api\/v1\/collections$/, type: 'collection', op: 'create', list: '/api/v1/collections', label: 'Новая ссылка' },
   { method: 'put', re: new RegExp(`^/api/v1/collections/${ID}$`), type: 'collection', op: 'update', list: '/api/v1/collections', label: 'Ссылка' },
+  // фото и файлы: содержимое хранится в очереди (enqueueFile), см. offlineFiles.js
+  { method: 'post', re: /^\/api\/v1\/file\/upload$/, type: 'file', op: 'create', label: 'Фото / файл' },
+  { method: 'patch', re: new RegExp(`^/api/v1/file/${ID}/folder$`), type: 'file', op: 'update', label: 'Файл в папку' },
   { method: 'post', re: /^\/api\/v1\/sales$/, type: 'sale', op: 'create', label: 'Продажа' },
 ]
 
@@ -161,6 +166,52 @@ async function buildSale(body, tempId) {
   return sale
 }
 
+// Обложка и доп. изображения работы для её копии на устройстве: в запросе
+// обложка — только avatar_id, описание файла (расширение для адреса
+// картинки) — с устройства, в том числе для фото, снятых без сети
+async function artFiles(data, entity = null) {
+  const images = Array.isArray(data.images) ? data.images : (entity?.images || [])
+  const avatarId = 'avatar_id' in data ? data.avatar_id : entity?.avatar?.id
+  const avatar = avatarId
+    ? (await findFileRef(avatarId, [entity?.avatar, ...images])) || (entity?.avatar?.id === avatarId ? entity.avatar : null)
+    : null
+  const resolved = await Promise.all(images.map(async (img) => (img?.id ? (await findFileRef(img.id, [img])) || img : img)))
+  return { avatar, images: resolved }
+}
+
+/**
+ * Файл без сети (POST /api/v1/file/upload, FormData): содержимое — в очередь
+ * и в кеши картинок; ответ «как от сервера» с временным id.
+ */
+export async function enqueueFile({ formData, key }) {
+  const file = formData.get('file')
+  if (!(file instanceof Blob)) return null
+  const name = formData.get('name') || ''
+  const comment = formData.get('comment') || ''
+  const tempId = newKey()
+  const meta = describeOfflineFile(tempId, file, { name, comment, userId: getUser()?.id })
+  await storeOfflineFile(meta, file)
+  await idbPut('outbox', {
+    key,
+    method: 'post',
+    url: '/api/v1/file/upload',
+    body: { name, comment },
+    blob: file,
+    filename: file.name || `file.${meta.ext || 'bin'}`,
+    type: 'file',
+    op: 'create',
+    label: 'Фото / файл',
+    title: name || file.name || null,
+    entityId: tempId,
+    tempId,
+    baseUtime: null,
+    createdAt: Date.now(),
+    status: 'pending',
+    error: null,
+  })
+  return meta
+}
+
 /**
  * Поставить действие в очередь и вернуть ответ «как от сервера».
  * @returns {Promise<object>} данные ответа (запись после изменения)
@@ -189,8 +240,8 @@ export async function enqueue({ method, path, body, key, match }) {
         utime: now,
         createdBy: me(),
         _pending: true,
-        ...(rule.type === 'art' ? { avatar: null, images: [], sale: null, sold_count: 0, available: data.quantity || 1 } : {}),
-        ...(rule.type === 'collection' ? { works: data.works || [] } : {}),
+        ...(rule.type === 'art' ? { ...(await artFiles(data)), sale: null, sold_count: 0, available: data.quantity || 1 } : {}),
+        ...(rule.type === 'collection' ? { works: data.works || [], viewStats: { total: 0, unique: 0 }, imported: !!data.imported, folder_id: null } : {}),
       }
       await upsertInList(rule.list, result, { prepend: rule.type !== 'art' })
       if (DETAIL[rule.type]) await writeCached(DETAIL[rule.type](tempId), result)
@@ -200,6 +251,13 @@ export async function enqueue({ method, path, body, key, match }) {
     const { entity, full } = await findCachedEntity(rule.type, rule.list, entityId)
     baseUtime = entity?.utime ?? null
     result = { ...(entity || {}), ...data, id: entityId, utime: now, _pending: true }
+    // обложка/фото работы: в запросе только id — описание файла берём с устройства
+    if (rule.type === 'art' && ('avatar_id' in data || Array.isArray(data.images))) {
+      const files = await artFiles(data, entity)
+      if ('avatar_id' in data) result.avatar = files.avatar
+      if (Array.isArray(data.images)) result.images = files.images
+    }
+    if (rule.type === 'file' && 'folderId' in data) result.folder_id = data.folderId ?? null
     // Работа открыта из общего списка (её доп. изображения на устройстве
     // неизвестны) — изображения не отправляем, иначе стёрли бы их на сервере
     if (rule.type === 'art' && !full && 'images' in sendBody) {
@@ -213,7 +271,8 @@ export async function enqueue({ method, path, body, key, match }) {
   // Склейка: правка записи, которая ещё ждёт отправки, вливается в уже
   // стоящее в очереди действие (автосохранение заметки офлайн не плодит
   // десятки отправок). Ещё не созданная на сервере запись — в её создание.
-  if (rule.op === 'update' && entityId) {
+  // (файлы не склеиваем: загрузка — отдельный запрос с содержимым файла)
+  if (rule.op === 'update' && entityId && rule.type !== 'file') {
     const waiting = (await idbGetAll('outbox').catch(() => []))
       .filter(i => i.status === 'pending' && i.type === rule.type && i.entityId === entityId)
       .sort((x, y) => y.id - x.id)[0]

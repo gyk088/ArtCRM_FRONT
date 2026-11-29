@@ -10,7 +10,7 @@ import axios from 'axios'
 import { idbGet, idbPut } from './db.js'
 import { markOffline, markOnline } from './network.js'
 import { getUser } from '@/services/auth.js'
-import { enqueue, matchRule, newKey } from './outbox.js'
+import { enqueue, enqueueFile, matchRule, newKey } from './outbox.js'
 import { isMaintenanceError, maintenanceText, reportMaintenance } from '@/services/maintenance.js'
 import { sectionsFor, getVersions, knownVersions, pickVersions, sameVersions, sameLocalVersions, invalidateVersions, markChanged, isDeviceOnly } from './syncState.js'
 
@@ -132,8 +132,23 @@ function setHeader(config, name, value) {
 
 // Без сети — в очередь (outbox.js); ответ «как от сервера»
 async function queueMutation(config, method, path, match) {
+  // фото и файлы (FormData) — в очередь вместе с содержимым (offlineFiles.js)
+  if (match.rule.type === 'file' && match.rule.op === 'create' && config.data instanceof FormData) {
+    const file = await enqueueFile({ formData: config.data, key: getHeader(config, 'Idempotency-Key') || newKey() })
+    if (!file) throw offlineBlocked(config)
+    markOffline()
+    window.dispatchEvent(new CustomEvent('artcrm-outbox-changed'))
+    return {
+      data: JSON.stringify(file),
+      status: 200,
+      statusText: 'OK',
+      headers: { 'x-offline': '1', 'x-offline-queued': '1' },
+      config,
+      request: {},
+    }
+  }
   const body = parseBody(config.data)
-  if (body === null) throw offlineBlocked(config) // файлы и т.п. — только с сетью
+  if (body === null) throw offlineBlocked(config) // прочие файлы и т.п. — только с сетью
   const data = await enqueue({ method, path, body, key: getHeader(config, 'Idempotency-Key'), match })
   markOffline()
   window.dispatchEvent(new CustomEvent('artcrm-outbox-changed'))
