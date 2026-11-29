@@ -648,7 +648,7 @@ function formatDateTime(value) {
 /* --- панель форматирования (прилипает к верху при прокрутке) --- */
 .note-toolbar {
   position: sticky;
-  top: 0;
+  top: var(--mtb-offset, 0px); /* под закреплённой шапкой на телефоне */
   z-index: 10;
   display: flex;
   flex-wrap: wrap;

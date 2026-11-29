@@ -100,6 +100,73 @@
     </div>
 
     <div class="right-column">
+      <!-- Данные на устройстве (src/offline/syncState.js) -->
+      <section class="form-section">
+        <div class="section-heading">Данные на устройстве</div>
+        <p class="section-hint">
+          Экраны открываются с этого устройства — с сервера загружается только то, что на нём изменилось
+          (проверка раз в минуту и после ваших изменений).
+        </p>
+        <div class="form-item">
+          <label class="field-label">Только с устройства</label>
+          <a-switch :checked="deviceMode.only" checked-children="вкл" un-checked-children="выкл" class="tax-switch" @change="setDeviceOnly" />
+          <span class="device-hint">
+            Не проверять изменения на сервере вообще — для поездок и ярмарок с плохой связью.
+            Ваши изменения отправляются как обычно, а изменения коллег появятся после кнопки «Синхронизация».
+          </span>
+        </div>
+      </section>
+
+      <!-- Налоги: подставляются в новые отчёты о продажах -->
+      <section class="form-section">
+        <div class="section-heading">Налоги</div>
+        <template v-if="taxFromGallery">
+          <p class="section-hint tax-gallery-note">
+            Налог в отчётах задаёт ваша галерея — в новые отчёты подставляются её настройки.
+          </p>
+        </template>
+        <template v-else>
+          <p class="section-hint">
+            Подставляются в новые отчёты о продажах — там налог и остаток после него считаются сами.
+            Ставку можно поменять в конкретном отчёте; уже созданные отчёты от изменений здесь не пересчитываются.
+          </p>
+          <div class="form-item">
+            <label class="field-label">Учитывать налог в отчётах</label>
+            <a-switch v-model:checked="taxForm.enabled" checked-children="да" un-checked-children="нет" class="tax-switch" />
+          </div>
+          <template v-if="taxForm.enabled">
+            <div class="form-item">
+              <label class="field-label" for="profileTaxPct">Ставка</label>
+              <a-input-number
+                id="profileTaxPct"
+                v-model:value="taxForm.pct"
+                :min="0"
+                :max="100"
+                :precision="2"
+                placeholder="например, 6"
+                style="width: 160px"
+              >
+                <template #addonAfter>%</template>
+              </a-input-number>
+            </div>
+            <div class="form-item">
+              <label class="field-label">С чего считать</label>
+              <a-radio-group v-model:value="taxForm.base" class="tax-bases">
+                <a-radio v-for="o in TAX_BASE_OPTIONS" :key="o.value" :value="o.value">
+                  <span class="tax-base-label">{{ o.label }}</span>
+                  <span class="tax-base-hint">{{ o.hint }}</span>
+                </a-radio>
+              </a-radio-group>
+            </div>
+          </template>
+          <div class="actions-row">
+            <a-button type="primary" :loading="savingTax" :disabled="!taxDirty" @click="handleSaveTax">
+              Сохранить
+            </a-button>
+          </div>
+        </template>
+      </section>
+
       <section class="form-section">
         <div class="section-heading">Настройки сертификата</div>
         <p class="section-hint">Этот текст будет подставляться в шапку сертификата подлинности по умолчанию — его всё ещё можно будет изменить перед скачиванием конкретного сертификата</p>
@@ -172,13 +239,17 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { useUser } from '@/stores/user.js'
 import { useAuth } from '@/stores/auth.js'
 import { getUser } from '@/services/auth.js'
 import MobileMenuButton from '@/components/MobileMenuButton.vue'
 import { DEFAULT_CERTIFICATE_HEADER_TEXT } from '@/utils/certificatePdf.js'
+import { TAX_BASE_OPTIONS } from '@/utils/tax.js'
+import { deviceMode, setDeviceOnly } from '@/offline/syncState.js'
+import apiClient from '@/services/api.js'
+import { ROLES } from '@/services/const'
 
 const userStore = useUser()
 const authStore = useAuth()
@@ -214,6 +285,54 @@ const handleSaveProfile = async () => {
     }
   } finally {
     savingProfile.value = false
+  }
+}
+
+// ---------- Налоги ----------
+// У менеджера галереи налог задаёт галерея (бэкенд — utils/tax.js)
+const taxFromGallery = computed(() =>
+  originalUser.value?.role === ROLES.MANAGER && !!originalUser.value?.managed_by_gallery_id)
+const toTaxForm = (u) => {
+  const pct = u?.tax_pct === null || u?.tax_pct === undefined || u?.tax_pct === '' ? null : Number(u.tax_pct)
+  return { enabled: pct !== null, pct, base: u?.tax_base || 'sale' }
+}
+const taxForm = reactive(toTaxForm(originalUser.value))
+const taxSaved = ref(JSON.stringify(toTaxForm(originalUser.value)))
+const taxDirty = computed(() => JSON.stringify({ ...taxForm }) !== taxSaved.value)
+const savingTax = ref(false)
+
+// сохранённый на устройстве пользователь мог быть без налоговых полей —
+// берём свежие с сервера
+onMounted(async () => {
+  const id = originalUser.value?.id
+  if (!id) return
+  try {
+    const { data } = await apiClient.get(`/api/v1/users/${id}`)
+    if (data && !taxDirty.value) {
+      Object.assign(taxForm, toTaxForm(data))
+      taxSaved.value = JSON.stringify(toTaxForm(data))
+    }
+  } catch { /* без сети — останутся сохранённые на устройстве */ }
+})
+
+const handleSaveTax = async () => {
+  if (taxForm.enabled && (taxForm.pct === null || taxForm.pct === undefined)) {
+    message.warning('Укажите ставку налога')
+    return
+  }
+  savingTax.value = true
+  try {
+    const result = await userStore.updateUser({
+      tax_pct: taxForm.enabled ? taxForm.pct : null,
+      tax_base: taxForm.enabled ? taxForm.base : null,
+    })
+    if (result) {
+      originalUser.value = result
+      Object.assign(taxForm, toTaxForm(result))
+      taxSaved.value = JSON.stringify(toTaxForm(result))
+    }
+  } finally {
+    savingTax.value = false
   }
 }
 
@@ -463,6 +582,44 @@ function formatSessionDate(value) {
 .actions-row {
   display: flex;
   justify-content: flex-end;
+}
+
+.tax-bases {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tax-bases :deep(.ant-radio-wrapper) {
+  align-items: flex-start;
+  white-space: normal;
+}
+
+.tax-base-label {
+  display: block;
+  font-size: 13px;
+  color: var(--text-title, #211f1a);
+}
+
+.tax-base-hint {
+  display: block;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-faint);
+}
+
+.device-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+.tax-switch {
+  align-self: flex-start;
+}
+
+.tax-gallery-note {
+  margin: 0;
 }
 
 .section-heading-row {

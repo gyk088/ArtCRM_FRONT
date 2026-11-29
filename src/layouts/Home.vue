@@ -12,7 +12,8 @@
     <a-layout-sider :width="260" collapsible v-model:collapsed="collapsed" class="custom-sider desktop-sider">
       <div class="sidebar-content">
         <div class="sidebar-top">
-          <div class="logo" @click="toggleCollapsed">ART CRM</div>
+          <!-- свёрнутое меню (80px) — короткий знак, полное название не помещается -->
+          <div class="logo" :class="{ 'logo-short': collapsed }" :title="collapsed ? 'ART CRM' : undefined" @click="toggleCollapsed">{{ collapsed ? 'AC' : 'ART CRM' }}</div>
           <a-menu theme="dark" mode="inline" :selectedKeys="[selectedKey]" @click="onMenuClick">
             <a-menu-item key="dashboard">
               <PictureOutlined />
@@ -100,6 +101,26 @@
               <span>Админ-панель</span>
             </a-menu-item>
           </a-menu>
+        </div>
+
+        <!-- Синхронизация: отправить изменения и загрузить все данные на устройство -->
+        <div class="install-wrapper">
+          <a-button class="install-btn" :title="collapsed ? 'Синхронизация' : syncTitle" @click="startFullSync">
+            <template #icon>
+              <SyncOutlined :spin="syncBusy" />
+            </template>
+            <span v-if="!collapsed">Синхронизация</span>
+          </a-button>
+        </div>
+
+        <!-- Установить как приложение (PWA) -->
+        <div v-if="showInstall" class="install-wrapper">
+          <a-button class="install-btn" :title="collapsed ? 'Установить приложение' : undefined" @click="installApp">
+            <template #icon>
+              <DownloadOutlined />
+            </template>
+            <span v-if="!collapsed">Установить приложение</span>
+          </a-button>
         </div>
 
         <!-- Кнопка выхода внизу -->
@@ -229,6 +250,27 @@
           </a-button>
         </div>
 
+        <!-- Синхронизация: отправить изменения и загрузить все данные на устройство -->
+        <div class="install-wrapper">
+          <a-button class="install-btn" @click="handleFullSyncMobile">
+            <template #icon>
+              <SyncOutlined :spin="syncBusy" />
+            </template>
+            <span>Синхронизация</span>
+          </a-button>
+          <div v-if="syncTitle" class="sync-last">{{ syncTitle }}</div>
+        </div>
+
+        <!-- Установить как приложение (PWA) -->
+        <div v-if="showInstall" class="install-wrapper">
+          <a-button class="install-btn" @click="handleInstallMobile">
+            <template #icon>
+              <DownloadOutlined />
+            </template>
+            <span>Установить приложение</span>
+          </a-button>
+        </div>
+
         <!-- Кнопка выхода внизу -->
         <div class="logout-wrapper">
           <a-button
@@ -249,6 +291,8 @@
     <!-- Контент -->
     <a-layout class="content-layout">
       <a-layout-content class="content-area">
+        <!-- объявление для всех и экран «Ведутся работы» («Настройки сайта») -->
+        <SiteNotices @logout="handleLogout({ zIndex: 3100 })" />
         <router-view v-slot="{ Component }">
           <transition
             name="mobile-nav"
@@ -271,6 +315,8 @@
     </a-drawer>
 
     <QrScannerModal v-model:open="isQrScannerOpen" save-as-contact />
+    <FullSyncModal />
+    <MobileTopBar />
   </a-layout>
 </template>
 
@@ -282,6 +328,9 @@ import { storeToRefs } from "pinia";
 import { Modal, message } from "ant-design-vue";
 import FileUploader from "@/components/FileUploader.vue"
 import QrScannerModal from "@/components/QrScannerModal.vue"
+import FullSyncModal from "@/components/FullSyncModal.vue"
+import MobileTopBar from "@/components/MobileTopBar.vue"
+import SiteNotices from "@/components/SiteNotices.vue"
 import apiClient from "@/services/api.js";
 import { logout, getUser, isImpersonating } from "@/services/auth.js";
 import { useAdmin } from "@/stores/admin.js";
@@ -295,6 +344,8 @@ import {
   LinkOutlined,
   InboxOutlined,
   LogoutOutlined,
+  DownloadOutlined,
+  SyncOutlined,
   IdcardOutlined,
   TeamOutlined,
   BookOutlined,
@@ -311,6 +362,10 @@ import {
 } from '@ant-design/icons-vue'
 import { useNotifications, setNotificationNavigator } from '@/stores/notifications.js'
 import { syncState } from '@/offline/sync.js'
+import { canInstall, installApp, suggestInstall } from '@/offline/install.js'
+import { fullSync, startFullSync } from '@/offline/fullSync.js'
+import { deviceMode } from '@/offline/syncState.js'
+import dayjs from 'dayjs'
 
 const collapsed = ref(false);
 // Открывается кнопкой MobileMenuButton, которая лежит на каждой странице
@@ -417,6 +472,27 @@ function onMobileNavEnter() {
   skipLeaveAnimation.value = false
 }
 
+// кнопка «Синхронизация»: идёт ли и когда была последняя
+const syncBusy = computed(() => ['send', 'data', 'images'].includes(fullSync.phase))
+const syncTitle = computed(() => {
+  // режим «Только с устройства» (Профиль): данные коллег — только после «Синхронизации»
+  const mode = deviceMode.only ? 'Только с устройства · ' : ''
+  if (!fullSync.lastAt) return mode ? 'Только с устройства' : ''
+  const d = dayjs(fullSync.lastAt)
+  return `${mode}Последняя: ${d.isSame(dayjs(), 'day') ? 'сегодня в ' + d.format('HH:mm') : d.format('DD.MM.YYYY HH:mm')}`
+})
+
+function handleFullSyncMobile() {
+  mobileMenuOpen.value = false
+  startFullSync()
+}
+
+// инструкция по установке (iPhone) — модальное окно, меню его перекрыло бы
+function handleInstallMobile() {
+  mobileMenuOpen.value = false
+  installApp()
+}
+
 function handleScanQr() {
   mobileMenuOpen.value = false
   isQrScannerOpen.value = true
@@ -432,8 +508,12 @@ function handleScanQr() {
 const notificationsStore = useNotifications()
 setNotificationNavigator((link) => router.push(link))
 
+// кнопка «Установить приложение»: браузер умеет ставить, и ArtCRM ещё не установлен
+const showInstall = computed(canInstall)
+
 onMounted(() => {
   notificationsStore.startPolling()
+  suggestInstall()
   const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 300))
   idle(() => {
     router.getRoutes().forEach((route) => {
@@ -446,7 +526,8 @@ onMounted(() => {
 })
 
 // Функция выхода
-const handleLogout = () => {
+// opts.zIndex — когда выход вызван поверх экрана «Ведутся работы» (SiteNotices)
+const handleLogout = (opts) => {
   // при выходе всё сохранённое на устройстве стирается — и неотправленные изменения
   const unsent = syncState.items.length
   Modal.confirm({
@@ -456,6 +537,8 @@ const handleLogout = () => {
       : 'Вы уверены, что хотите выйти?',
     okText: 'Да, выйти',
     cancelText: 'Отмена',
+    // над полноэкранным мобильным меню (.mobile-menu-overlay, z-index 1200)
+    zIndex: opts?.zIndex || 1300,
     onOk: async () => {
       logoutLoading.value = true;
       try {
@@ -605,6 +688,12 @@ const handleLogout = () => {
   transition: all 0.3s ease;
 }
 
+.logo-short {
+  font-size: 22px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
 .logo:hover {
   border-color: var(--accent);
   color: var(--accent-strong);
@@ -638,6 +727,51 @@ const handleLogout = () => {
 
 .qr-scan-btn .anticon {
   font-size: 16px;
+}
+
+/* Установить приложение — над кнопкой выхода */
+.install-wrapper {
+  padding: 0 16px 12px;
+}
+
+.install-btn {
+  width: 100%;
+  color: var(--accent) !important;
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  transition: all 0.3s ease;
+}
+
+.install-btn:hover {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #17161a !important;
+}
+
+.sync-last {
+  margin-top: 4px;
+  font-size: 11px;
+  text-align: center;
+  color: var(--text-secondary, #8d877a);
+}
+
+.install-btn .anticon {
+  font-size: 16px;
+}
+
+.custom-sider.ant-layout-sider-collapsed .install-wrapper {
+  padding: 0 8px 12px;
+}
+
+.custom-sider.ant-layout-sider-collapsed .install-btn {
+  padding: 0;
 }
 
 /* Кнопка выхода - всегда внизу */
@@ -751,11 +885,13 @@ const handleLogout = () => {
 
   .content-area {
     margin: 12px;
+    /* под закреплённой шапкой (MobileTopBar) */
+    margin-top: calc(var(--mtb-height, 0px) + 12px);
     /* Стабильная высота контейнера на время перехода: уезжающая страница
        временно выпадает из потока (position:absolute), и без этого высота
        .content-area на миг прыгает то к высоте старой страницы, то к
        высоте новой — экран будто "сначала растягивается на всю высоту". */
-    min-height: calc(100vh - 24px);
+    min-height: calc(100vh - 24px - var(--mtb-height, 0px));
   }
 }
 
@@ -797,6 +933,42 @@ const handleLogout = () => {
   transition того же свойства, так что конфликта не будет.
 -->
 <style>
+/* Вход администратора в чужой профиль: плашка «Вы вошли как…» (fixed,
+   44px, z-index 1100) выше шторок antd (z-index 1000) — без отступа она
+   закрывала их шапку с крестиком, и шторку («Файлы» и др.) было не закрыть.
+   Класс mtb-imp ставит MobileTopBar.vue, пока идёт вход под другим. */
+:root.mtb-imp .ant-drawer-right > .ant-drawer-content-wrapper,
+:root.mtb-imp .ant-drawer-left > .ant-drawer-content-wrapper,
+:root.mtb-imp .ant-drawer-top > .ant-drawer-content-wrapper,
+:root.mtb-imp .ant-drawer-right .ant-drawer-content-wrapper,
+:root.mtb-imp .ant-drawer-left .ant-drawer-content-wrapper,
+:root.mtb-imp .ant-drawer-top .ant-drawer-content-wrapper {
+  top: 44px !important;
+}
+
+:root.mtb-imp .ant-drawer-right .ant-drawer-content-wrapper,
+:root.mtb-imp .ant-drawer-left .ant-drawer-content-wrapper {
+  height: calc(100% - 44px) !important;
+}
+
+/* сообщения и уведомления сверху — тоже под плашкой, а не за ней */
+:root.mtb-imp .ant-message {
+  top: 52px !important;
+}
+
+:root.mtb-imp .ant-notification-topRight,
+:root.mtb-imp .ant-notification-topLeft,
+:root.mtb-imp .ant-notification-top {
+  top: 68px !important;
+}
+
+/* модалки на телефоне прижаты к верху (main.css, top: 8px) — опускаем под плашку */
+@media (max-width: 768px) {
+  :root.mtb-imp .ant-modal {
+    top: 52px !important;
+  }
+}
+
 @media (max-width: 768px) {
   .mobile-nav-page {
     /* У самой страницы (не только у .content-area) должна быть минимальная
@@ -804,7 +976,7 @@ const handleLogout = () => {
        где кончается её собственный контент, а ниже, до конца .content-area,
        просвечивает меню, лежащее под ней (видно как раз над кнопками
        "Сканировать"/"Выйти" внизу меню). */
-    min-height: calc(100vh - 24px);
+    min-height: calc(100vh - 24px - var(--mtb-height, 0px));
     transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
@@ -836,7 +1008,8 @@ const handleLogout = () => {
        входящей (у неё другая высота), из-за чего контент "рвался" по
        диагонали. Высота остаётся собственной, естественной. */
     position: absolute;
-    top: 0;
+    /* под объявлением для всех (SiteNotices), если оно показано */
+    top: var(--site-ann-h, 0px);
     left: 0;
     width: 100%;
     z-index: 1250;

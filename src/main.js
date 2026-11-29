@@ -9,8 +9,12 @@ import App from './App.vue'
 import router from './router'
 import thumb from './directives/thumb.js'
 import { setupPwa } from './offline/pwa.js'
+import { listenInstall } from './offline/install.js'
 import { startOfflinePrefetch } from './offline/prefetch.js'
 import { startSync } from './offline/sync.js'
+
+// до монтирования: событие «можно установить» браузер шлёт сразу после загрузки
+listenInstall()
 
 const app = createApp(App)
 

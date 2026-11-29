@@ -4,6 +4,7 @@
 import { h } from 'vue'
 import { notification, Button } from 'ant-design-vue'
 import { registerSW } from 'virtual:pwa-register'
+import { getToken } from '@/services/auth.js'
 
 export function setupPwa() {
   if (!('serviceWorker' in navigator)) return
@@ -20,6 +21,8 @@ export function setupPwa() {
       })
     },
     onOfflineReady() {
+      // посетителю лендинга / страницы входа это ни к чему
+      if (!getToken()) return
       notification.success({
         message: 'ArtCRM готов к работе без интернета',
         description: 'Работы, ссылки и контакты будут доступны и без сети.',

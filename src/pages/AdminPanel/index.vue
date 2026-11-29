@@ -227,6 +227,19 @@
           </template>
         </a-table>
       </a-tab-pane>
+
+      <!-- Заявки с лендинга (/landing) -->
+      <a-tab-pane v-if="isSuperAdminViewer" key="leads" force-render>
+        <template #tab>
+          Заявки <a-badge v-if="newLeads" :count="newLeads" :number-style="{ backgroundColor: '#8a6d2f' }" />
+        </template>
+        <LeadsPanel ref="leadsPanel" @count="(n) => (newLeads = n)" />
+      </a-tab-pane>
+
+      <!-- Настройки сайта: лендинг, цены, регистрация, обслуживание, объявление, уведомления -->
+      <a-tab-pane v-if="isSuperAdminViewer" key="site" tab="Настройки сайта">
+        <SiteSettingsPanel />
+      </a-tab-pane>
     </a-tabs>
 
     <!-- Создание пользователя (manager/artist) -->
@@ -447,7 +460,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, h } from 'vue'
+import { ref, computed, onMounted, h, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import { PlusOutlined, SearchOutlined, LoginOutlined, ExclamationCircleOutlined, CrownOutlined, CopyOutlined, UserAddOutlined } from '@ant-design/icons-vue'
 import { useAdmin } from '@/stores/admin.js'
@@ -456,9 +469,16 @@ import { ROLES, TEXT_ROLES } from '@/services/const.js'
 import { getUser } from '@/services/auth.js'
 import MobileMenuButton from '@/components/MobileMenuButton.vue'
 import BackupPanel from '@/components/BackupPanel.vue'
+import LeadsPanel from '@/components/LeadsPanel.vue'
+import SiteSettingsPanel from '@/components/SiteSettingsPanel.vue'
 
 const adminStore = useAdmin()
 const activeTab = ref('users')
+// новые (необработанные) заявки с лендинга — счётчик на вкладке
+const newLeads = ref(0)
+// заявки — свежий список при каждом открытии вкладки (подписи тарифов — с текущими ценами)
+const leadsPanel = ref(null)
+watch(activeTab, (tab) => { if (tab === 'leads') leadsPanel.value?.load() })
 const currentUserId = getUser()?.id
 const isSuperAdminViewer = computed(() => getUser()?.role === ROLES.SUPER_ADMIN)
 const isGalleryViewer = computed(() => getUser()?.role === ROLES.GALLERY)

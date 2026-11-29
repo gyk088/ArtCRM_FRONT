@@ -5,13 +5,43 @@ import { Layout } from 'ant-design-vue'
 import Home from '@/layouts/Home.vue';
 import { getToken, getUser } from '@/services/auth'
 import { FEATURES } from '@/services/features.js'
+import { site, loadSiteSettings } from '@/services/siteSettings.js'
+
+// Настройки сайта для перехода — но не ждать сервер дольше 2,5 с
+// (тогда — последние сохранённые на устройстве или значения по умолчанию)
+const siteSettingsReady = () => Promise.race([loadSiteSettings(), new Promise(r => setTimeout(r, 2500))])
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      // Вошли — в кабинет; нет — на вход или на лендинг («Настройки сайта» →
+      // «Лендинг» → «Что открывается на главной»). Страница сама не
+      // показывается: beforeEnter всегда перенаправляет.
       path: '/',
-      redirect: () => (getToken() ? '/home' : '/auth'),
+      component: () => import('@/pages/Landing/index.vue'),
+      beforeEnter: async () => {
+        if (getToken()) return '/home'
+        await siteSettingsReady()
+        return site.landing.enabled && site.landing.home === 'landing' ? '/landing' : '/auth'
+      },
+    },
+    {
+      // Лендинг: возможности, тарифы, заявка (доступен без входа).
+      // Выключен в «Настройках сайта» — открывается вход (супер-админу
+      // по-прежнему виден — чтобы проверить перед включением).
+      path: '/landing',
+      name: 'landing',
+      component: () => import('@/pages/Landing/index.vue'),
+      beforeEnter: async () => {
+        await siteSettingsReady()
+        if (site.landing.enabled || getUser()?.role === ROLES.SUPER_ADMIN) return true
+        return getToken() ? '/home' : '/auth'
+      },
+      meta: {
+        title: 'CRM для галерей, арт-менеджеров и художников',
+        layout: 'empty',
+      }
     },
     {
       path: '/auth',

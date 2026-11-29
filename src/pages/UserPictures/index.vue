@@ -68,7 +68,10 @@
       </div>
     </div>
 
-    <div v-if="!isMobile || selectedRowKeys.length" class="selected-count">Выбрано работ: {{ selectedRowKeys.length }}</div>
+    <!-- Всего работ · найдено по фильтрам · выбрано -->
+    <div v-if="!isFirstLoad" class="selected-count">
+      Всего работ: {{ artWorkStore.listArtWorks.length }}<template v-if="filteredData.length !== artWorkStore.listArtWorks.length"><span class="count-sep">·</span>найдено: {{ filteredData.length }}</template><template v-if="!isMobile || selectedRowKeys.length"><span class="count-sep">·</span>выбрано: {{ selectedRowKeys.length }}</template>
+    </div>
 
     <!-- Первая загрузка (кэша ещё нет) — явный, понятный лоадер вместо
          пустой таблицы/сетки, особенно заметно на больших каталогах. -->
@@ -1504,6 +1507,11 @@ onMounted(async () => {
   font-size: 13px;
   font-weight: 500;
   color: var(--accent);
+}
+
+.count-sep {
+  margin: 0 8px;
+  color: var(--text-faint);
 }
 
 /* === Селекты фильтров === */

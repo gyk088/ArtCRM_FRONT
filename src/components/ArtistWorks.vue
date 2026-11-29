@@ -408,7 +408,7 @@ const chipStyle = (color) => (color ? { background: `${color}22`, color, borderC
 
 .aw-selection {
   position: sticky;
-  top: 0;
+  top: var(--mtb-offset, 0px); /* под закреплённой шапкой на телефоне */
   z-index: 5;
   display: flex;
   align-items: center;

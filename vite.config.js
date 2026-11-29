@@ -74,8 +74,10 @@ export default defineConfig(({mode}) => {
               },
             },
             {
-              // полные изображения — только те, что открывали
-              urlPattern: ({ url, request }) => url.pathname.startsWith('/files/') && request.destination === 'image',
+              // полные изображения: открытые в приложении и скачанные кнопкой
+              // «Синхронизация» (src/offline/fullSync.js кладёт их в этот же кеш)
+              urlPattern: ({ url, request }) => url.pathname.startsWith('/files/')
+                && (request.destination === 'image' || /\.(jpe?g|png|webp|gif|avif)$/i.test(url.pathname)),
               handler: 'CacheFirst',
               options: {
                 cacheName: 'artcrm-images',

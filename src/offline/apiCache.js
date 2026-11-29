@@ -11,14 +11,20 @@ import { idbGet, idbPut } from './db.js'
 import { markOffline, markOnline } from './network.js'
 import { getUser } from '@/services/auth.js'
 import { enqueue, matchRule, newKey } from './outbox.js'
+import { isMaintenanceError, maintenanceText, reportMaintenance } from '@/services/maintenance.js'
+import { sectionsFor, getVersions, knownVersions, pickVersions, sameVersions, sameLocalVersions, invalidateVersions, markChanged, isDeviceOnly } from './syncState.js'
 
 // GET с сохранённым ответом не ждём дольше этого — на плохой связи лучше
 // быстро показать сохранённое, чем крутить загрузку минуту
 const GET_TIMEOUT_WITH_CACHE = 12000
 
-// Сервер недоступен (сети нет, обрыв, nginx/бэкенд лежит)
+// Сервер недоступен (сети нет, обрыв, nginx/бэкенд лежит).
+// Сюда же попадает режим обслуживания (503 + x-maintenance): работаем как без
+// сети — читаем сохранённое, изменения копятся в очереди и отправятся после;
+// а приложение показывает экран «Ведутся работы».
 function isNetworkFailure(error) {
   if (!error) return false
+  if (isMaintenanceError(error)) reportMaintenance(maintenanceText(error))
   if (!error.response) return true
   return [502, 503, 504].includes(error.response.status)
 }
@@ -85,6 +91,19 @@ function fakeResponse(config, hit) {
   }
 }
 
+// Ответ с устройства при работающей сети: на сервере этот раздел не менялся
+// (syncState.js). Не «офлайн» — без пометки x-offline и без плашки «Нет интернета».
+function deviceResponse(config, hit) {
+  return {
+    data: hit.data,
+    status: 200,
+    statusText: 'OK',
+    headers: { 'x-from-device': '1', 'x-device-cached-at': String(hit.time) },
+    config,
+    request: {},
+  }
+}
+
 // Действие недоступно без интернета — ошибка в том же виде, что от сервера,
 // чтобы сторы показали понятный текст
 function offlineBlocked(config) {
@@ -131,6 +150,16 @@ async function queueMutation(config, method, path, match) {
 // Ответы, которые не сохраняем: файлы (blob) и служебное
 const SKIP = [/^\/api\/v1\/auth\//, /^\/api\/v1\/backup\//]
 
+// Своё изменение ушло на сервер — версии разделов поменялись, следующий
+// экран проверит их заново (и загрузит изменившееся)
+function afterMutation(resp, path) {
+  if (resp && resp.status >= 200 && resp.status < 300) {
+    markChanged(path)
+    invalidateVersions()
+  }
+  return resp
+}
+
 export function installApiCache(client) {
   const defaultAdapter = axios.getAdapter(client.defaults.adapter || axios.defaults.adapter)
 
@@ -142,7 +171,7 @@ export function installApiCache(client) {
     // === Изменения ===
     if (method !== 'get') {
       // отправка из очереди (sync.js) — как есть, без повторной постановки
-      if (config.offlineQueue === false) return defaultAdapter(config)
+      if (config.offlineQueue === false) return defaultAdapter(config).then(resp => afterMutation(resp, path))
       const match = matchRule(method, path)
       // ключ повтора — чтобы при обрыве связи изменение не выполнилось дважды
       if (match && !getHeader(config, 'Idempotency-Key')) setHeader(config, 'Idempotency-Key', newKey())
@@ -151,7 +180,7 @@ export function installApiCache(client) {
         throw offlineBlocked(config)
       }
       try {
-        return await defaultAdapter(config)
+        return afterMutation(await defaultAdapter(config), path)
       } catch (error) {
         if (isNetworkFailure(error)) {
           markOffline()
@@ -169,6 +198,23 @@ export function installApiCache(client) {
     const key = cacheKey(client, config)
     const cached = await idbGet('responses', key).catch(() => null)
 
+    // === С устройства, если на сервере раздел не менялся (syncState.js) ===
+    // config.forceNetwork — всегда с сервера («Синхронизация», предзагрузка)
+    const sections = sectionsFor(path)
+    let versions = null
+    if (sections) {
+      const deviceOnly = isDeviceOnly()
+      // «Только с устройства»: сервер не спрашиваем — сохранённое годится,
+      // если после него не было своих изменений в этих разделах
+      const remote = deviceOnly ? knownVersions() : (navigator.onLine ? await getVersions() : null)
+      if (remote) {
+        versions = pickVersions(remote, sections)
+        if (cached && !config.forceNetwork && (deviceOnly ? sameLocalVersions(cached.v, versions) : sameVersions(cached.v, versions))) {
+          return deviceResponse(config, cached)
+        }
+      }
+    }
+
     // Сети точно нет — сразу отдаём сохранённое
     if (!navigator.onLine) {
       const hit = cached || await deriveFromList(key, path)
@@ -182,7 +228,8 @@ export function installApiCache(client) {
       const resp = await defaultAdapter(cached ? { ...config, timeout: Math.min(config.timeout || GET_TIMEOUT_WITH_CACHE, GET_TIMEOUT_WITH_CACHE) } : config)
       if (resp.status >= 200 && resp.status < 300) {
         markOnline()
-        idbPut('responses', { data: resp.data, time: Date.now() }, key).catch(() => {})
+        // versions — версии разделов на момент запроса: изменится любой — ответ загрузится заново
+        idbPut('responses', { data: resp.data, time: Date.now(), ...(versions ? { v: versions } : {}) }, key).catch(() => {})
       }
       return resp
     } catch (error) {

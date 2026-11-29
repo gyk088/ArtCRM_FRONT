@@ -10,7 +10,7 @@ import { network } from './network.js'
 // не чаще, чем раз в столько минут
 const EVERY_MINUTES = 10
 
-const LISTS = [
+export const LISTS = [
   '/api/v1/art/art-objects',
   '/api/v1/art/artists',
   '/api/v1/art/statuses',

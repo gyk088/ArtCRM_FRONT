@@ -518,7 +518,7 @@ watch(pickerAllArtists, () => { pickerSearch.value = '' })
 
 .pf-head {
   position: sticky;
-  top: 0;
+  top: var(--mtb-offset, 0px); /* под закреплённой шапкой на телефоне */
   z-index: 10;
   display: flex;
   align-items: center;

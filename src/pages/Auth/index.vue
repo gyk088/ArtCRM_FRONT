@@ -24,6 +24,11 @@
         <h2 class="auth-title">{{ titleByMode[mode] }}</h2>
         <p class="auth-subtitle">{{ subtitleByMode[mode] }}</p>
 
+        <!-- «Настройки сайта»: идут технические работы -->
+        <div v-if="site.maintenance.enabled" class="invite-banner invite-banner--warn">
+          {{ site.maintenance.text || 'Ведутся технические работы.' }}
+        </div>
+
         <a-form layout="vertical" :model="form" @finish="onSubmit" class="auth-form">
           <template v-if="mode === 'login'">
             <!-- ЛОГИН -->
@@ -61,13 +66,37 @@
 
             <div class="auth-footer">
               <a @click="setMode('forgot')">Забыли пароль?</a>
-              <span class="auth-footer-sep">·</span>
-              <a @click="setMode('register')">Создать аккаунт</a>
+              <template v-if="registrationOpen">
+                <span class="auth-footer-sep">·</span>
+                <a @click="setMode('register')">Создать аккаунт</a>
+              </template>
+            </div>
+            <p v-if="site.registration.mode === 'invite'" class="auth-note">
+              Регистрация — по пригласительной ссылке галереи.
+            </p>
+          </template>
+
+          <template v-else-if="mode === 'register' && !registrationOpen">
+            <!-- регистрация выключена в «Настройках сайта» -->
+            <div class="invite-banner invite-banner--error">
+              {{ site.registration.mode === 'invite'
+                ? 'Регистрация — только по пригласительной ссылке галереи. Попросите ссылку у своей галереи.'
+                : 'Регистрация новых аккаунтов временно закрыта.' }}
+            </div>
+            <div class="auth-footer">
+              <a @click="setMode('login')">Вернуться ко входу</a>
             </div>
           </template>
 
           <template v-else-if="mode === 'register'">
             <!-- РЕГИСТРАЦИЯ -->
+            <!-- кем регистрироваться — если супер-админ разрешил несколько ролей -->
+            <a-form-item v-if="registerRoles.length > 1" label="Я регистрируюсь как" name="role">
+              <a-radio-group v-model:value="form.role" class="auth-roles">
+                <a-radio-button v-for="r in registerRoles" :key="r" :value="r">{{ ROLE_TITLES[r] || r }}</a-radio-button>
+              </a-radio-group>
+            </a-form-item>
+
             <div class="field-row">
               <a-form-item label="Имя" name="name" class="field-half">
                 <a-input v-model:value="form.name" placeholder="Иван" class="auth-input">
@@ -142,7 +171,10 @@
               Вы регистрируетесь как <strong>{{ invitePreview.role === 'manager' ? 'Менеджер' : 'Художник' }}</strong>
               галереи «{{ invitePreview.galleryName }}»
             </div>
-            <div v-else-if="inviteChecked" class="invite-banner invite-banner--error">
+            <div v-if="site.registration.mode === 'closed'" class="invite-banner invite-banner--error">
+              Регистрация новых аккаунтов временно закрыта.
+            </div>
+            <div v-else-if="inviteChecked && !invitePreview" class="invite-banner invite-banner--error">
               Эта пригласительная ссылка недействительна или была перевыпущена — уточните новую ссылку у галереи.
             </div>
 
@@ -207,7 +239,7 @@
 
             <a-button
               type="primary" html-type="submit" block :loading="loading" class="auth-submit-btn"
-              :disabled="!invitePreview"
+              :disabled="!invitePreview || site.registration.mode === 'closed'"
             >
               Зарегистрироваться
             </a-button>
@@ -292,10 +324,11 @@
 </template>
 
 <script setup>
-import { reactive, ref, onMounted } from "vue";
+import { reactive, ref, computed, onMounted, watch } from "vue";
 import { message } from "ant-design-vue";
 import { useRoute, useRouter } from "vue-router";
 import { useAuth } from '@/stores/auth'
+import { site, loadSiteSettings } from '@/services/siteSettings.js'
 import { MailOutlined, LockOutlined, UserOutlined, FormatPainterOutlined } from "@ant-design/icons-vue";
 
 const route = useRoute();
@@ -312,6 +345,15 @@ const authStore = useAuth();
 
 const invitePreview = ref(null);
 const inviteChecked = ref(false);
+
+// «Настройки сайта» → «Регистрация»: кто может создать аккаунт сам
+const ROLE_TITLES = { artist: "Художник", manager: "Арт-менеджер" };
+const registrationOpen = computed(() => site.registration.mode === "open");
+const registerRoles = computed(() => (site.registration.roles?.length ? site.registration.roles : ["artist"]));
+watch(registerRoles, (roles) => {
+  if (!roles.includes(form.role)) form.role = roles[0];
+}, { immediate: false });
+loadSiteSettings();
 
 onMounted(async () => {
   if (!inviteToken) return;
@@ -343,6 +385,7 @@ const form = reactive({
   regEmail: "",
   regPassword: "",
   regPasswordConfirm: "",
+  role: "artist",
   resetEmail: "",
   newPassword: "",
   newPasswordConfirm: "",
@@ -383,6 +426,7 @@ const onSubmit = async () => {
       surname: form.surname,
       email: form.regEmail,
       password: form.regPassword,
+      role: registerRoles.value.includes(form.role) ? form.role : registerRoles.value[0],
     });
     if (success) {
       message.success("Аккаунт создан!");
@@ -621,6 +665,29 @@ const onSubmit = async () => {
   color: #8a2f2f;
   background: rgba(180, 60, 60, 0.08);
   border-color: rgba(180, 60, 60, 0.25);
+}
+
+.invite-banner--warn {
+  color: #7a5a12;
+  background: rgba(210, 160, 40, 0.12);
+  border-color: rgba(190, 140, 30, 0.35);
+}
+
+.auth-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.auth-roles {
+  display: flex;
+  width: 100%;
+}
+
+.auth-roles :deep(.ant-radio-button-wrapper) {
+  flex: 1;
+  text-align: center;
 }
 
 .auth-footer {

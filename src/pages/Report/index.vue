@@ -42,6 +42,44 @@
                 <template #addonAfter>%</template>
               </a-input-number>
             </div>
+            <!-- Налог отчёта: ставка из «Профиля» при создании, здесь можно поменять -->
+            <div class="currency-pick tax-pick">
+              <span class="currency-label">
+                Налог
+                <a
+                  v-if="taxProfileDiffers"
+                  class="tax-profile-link"
+                  :title="`В профиле: ${taxTitle(taxProfile.pct, taxProfile.base)}`"
+                  @click="applyTaxProfile"
+                >как в профиле</a>
+              </span>
+              <div class="tax-inputs">
+                <a-input-number
+                  :value="taxPct"
+                  :min="0"
+                  :max="100"
+                  :precision="2"
+                  placeholder="нет"
+                  style="width: 110px"
+                  @change="changeTaxPct"
+                >
+                  <template #addonAfter>%</template>
+                </a-input-number>
+                <a-select
+                  v-if="taxPct !== null"
+                  :value="taxBase"
+                  :options="TAX_BASE_OPTIONS"
+                  :dropdown-match-select-width="false"
+                  style="width: 200px"
+                  @change="changeTaxBase"
+                >
+                  <template #option="{ label, hint }">
+                    <div class="tax-opt">{{ label }}</div>
+                    <div class="tax-opt-hint">{{ hint }}</div>
+                  </template>
+                </a-select>
+              </div>
+            </div>
             <HistoryButton type="report" :id="String(reportId)" />
             <a-button :loading="exportingPdf" :disabled="!data" @click="exportPdf">
               <template #icon><FilePdfOutlined /></template>
@@ -252,6 +290,19 @@
                 <div class="kpi-hint">комиссия − расходы</div>
               </div>
             </template>
+            <!-- Налог (если задан в отчёте) -->
+            <template v-if="summary.tax_pct !== null && summary.tax_pct !== undefined">
+              <div class="kpi">
+                <div class="kpi-label">Налог</div>
+                <div class="kpi-value">{{ formatMoney(summary.tax_total, currency) }}</div>
+                <div class="kpi-hint">{{ taxTitle(summary.tax_pct, summary.tax_base) }}</div>
+              </div>
+              <div class="kpi" :class="{ 'kpi-negative': summary.income_after_tax < 0 }">
+                <div class="kpi-label">Остаётся после налога</div>
+                <div class="kpi-value">{{ formatMoney(summary.income_after_tax, currency) }}</div>
+                <div class="kpi-hint">{{ afterTaxHint }}</div>
+              </div>
+            </template>
             <div class="kpi kpi-paid">
               <div class="kpi-label">Выплачено</div>
               <div class="kpi-value">{{ formatMoney(summary.paid_total, currency) }}</div>
@@ -460,6 +511,7 @@ import {
   CURRENCIES, CURRENCY_OPTIONS, CURRENCY_SIGNS, formatDate, formatMoney, formatMonth, formatPct,
 } from '@/utils/money.js'
 import { PERIOD_PRESETS, presetRange, matchPreset } from '@/utils/reportPeriods.js'
+import { TAX_BASE_OPTIONS, taxTitle } from '@/utils/tax.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -543,6 +595,7 @@ function applyReport(r) {
   for (const key of Object.keys(rates)) delete rates[key]
   Object.assign(rates, r.rates || {})
   applyCommission(r)
+  applyTax(r)
   expenses.splice(0, expenses.length, ...(r.expenses || []).map(toExpenseRow))
   // снимаем флаг после того, как отработают вотчеры этого тика
   setTimeout(() => { applyingServer = false })
@@ -619,6 +672,7 @@ async function flushSave() {
       Object.assign(rates, updated.rates || {})
       // комиссии берём с сервера, только если пользователь не успел ввести новые
       if (!pendingPatch.commission_overrides && pendingPatch.commission_pct === undefined) applyCommission(updated)
+      if (pendingPatch.tax_pct === undefined) applyTax(updated)
       setTimeout(() => { applyingServer = false })
       loadData()
     } else {
@@ -673,6 +727,39 @@ function saveName() {
     return
   }
   if (trimmed !== report.value.name) scheduleSave({ name: trimmed }, 0)
+}
+
+// ---------- налог ----------
+// Ставка и база — в самом отчёте (при создании копируются из «Профиля»,
+// у менеджера галереи — из профиля галереи). null — налог не учитывается.
+const taxPct = ref(null)
+const taxBase = ref('sale')
+const taxProfile = computed(() => report.value?.tax_profile || { pct: null, base: null })
+const taxProfileDiffers = computed(() =>
+  taxProfile.value.pct !== null && (taxProfile.value.pct !== taxPct.value || (taxProfile.value.base || 'sale') !== taxBase.value))
+const afterTaxHint = computed(() =>
+  summary.value.owner_is_artist ? 'выручка − расходы − налог' : 'комиссия − расходы − налог')
+
+function applyTax(r) {
+  taxPct.value = r.tax_pct ?? null
+  taxBase.value = r.tax_base || 'sale'
+}
+
+function changeTaxPct(value) {
+  const v = value === null || value === undefined || value === '' ? null : Number(value)
+  taxPct.value = v
+  scheduleSave({ tax_pct: v, tax_base: v === null ? null : taxBase.value }, 700)
+}
+
+function changeTaxBase(value) {
+  taxBase.value = value
+  scheduleSave({ tax_pct: taxPct.value, tax_base: value }, 0)
+}
+
+function applyTaxProfile() {
+  taxPct.value = taxProfile.value.pct
+  taxBase.value = taxProfile.value.base || 'sale'
+  scheduleSave({ tax_pct: taxPct.value, tax_base: taxBase.value }, 0)
 }
 
 // ---------- комиссия ----------
@@ -960,6 +1047,7 @@ async function exportPdf() {
       isManual.value ? `Выбранные работы: ${filters.works.length}` : `Период: ${period}`,
       `валюта отчёта: ${cur}`,
       commissionPct.value !== null ? `комиссия галереи: ${formatPct(commissionPct.value)}` : 'комиссия не задана',
+      taxPct.value !== null ? `налог ${taxTitle(taxPct.value, taxBase.value)}` : '',
       !isManual.value && hasActiveFilters.value ? 'применены фильтры' : '',
     ].filter(Boolean).join(' · ')
     const missing = (s.missing_rates || []).map(m => `${m.currency} — ${m.count}`).join(', ')
@@ -979,6 +1067,10 @@ async function exportPdf() {
         ...(s.expenses_count ? [
           { label: 'Расходы галереи', value: formatMoney(s.expenses_total, cur) },
           { label: 'Галерее после расходов', value: formatMoney(s.gallery_after_expenses, cur), hint: 'комиссия − расходы' },
+        ] : []),
+        ...(s.tax_pct !== null && s.tax_pct !== undefined ? [
+          { label: 'Налог', value: formatMoney(s.tax_total, cur), hint: taxTitle(s.tax_pct, s.tax_base) },
+          { label: 'Остаётся после налога', value: formatMoney(s.income_after_tax, cur), hint: afterTaxHint.value },
         ] : []),
         { label: 'Выплачено', value: formatMoney(s.paid_total, cur), hint: s.unpaid_total > 0 ? `осталось ${formatMoney(s.unpaid_total, cur)}` : 'рассчитались полностью' },
       ],
@@ -1087,6 +1179,31 @@ async function exportXlsx() {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.tax-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tax-profile-link {
+  margin-left: 6px;
+  color: var(--accent, #8a6d2f);
+  cursor: pointer;
+}
+
+.tax-opt {
+  font-size: 13px;
+}
+
+.tax-opt-hint {
+  font-size: 11px;
+  line-height: 1.35;
+  color: inherit;
+  opacity: 0.75;
+  white-space: normal;
+  max-width: 280px;
 }
 
 .currency-label,
