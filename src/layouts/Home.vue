@@ -262,6 +262,8 @@
           </a-menu>
         </div>
 
+        <!-- кнопки внизу меню; на низких экранах — в один ряд (см. стили) -->
+        <div class="mobile-menu-footer">
         <!-- Сканирование QR-кода — над девайдером и кнопкой выхода -->
         <div class="qr-scan-wrapper">
           <a-button class="qr-scan-btn" @click="handleScanQr">
@@ -291,6 +293,7 @@
             </template>
             <span>Установить приложение</span>
           </a-button>
+        </div>
         </div>
 
         <!-- Кнопка выхода внизу -->
@@ -882,7 +885,115 @@ const handleLogout = (opts) => {
   position: fixed;
   inset: 0;
   z-index: 1200;
-  overflow-y: auto;
+  /* Один скролл максимум: сам экран меню не прокручивается — только список
+     пунктов (.mobile-menu-body), и то лишь если не помещается; кнопки
+     синхронизации и выхода всегда видны внизу */
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Компактнее, чтобы на обычном телефоне всё помещалось без прокрутки */
+.mobile-menu-overlay .mobile-menu-header {
+  flex: none;
+  padding: 10px 16px 6px;
+}
+
+.mobile-menu-overlay .mobile-menu-header .logo {
+  height: 44px;
+  font-size: 20px;
+}
+
+.mobile-menu-overlay :deep(.ant-menu-dark .ant-menu-item) {
+  height: 38px;
+  line-height: 38px;
+  margin: 2px 12px;
+}
+
+.mobile-menu-overlay .qr-scan-wrapper,
+.mobile-menu-overlay .install-wrapper {
+  flex: none;
+  padding: 0 16px 8px;
+}
+
+.mobile-menu-overlay .qr-scan-btn,
+.mobile-menu-overlay .install-btn {
+  height: 40px;
+}
+
+.mobile-menu-overlay .logout-wrapper {
+  flex: none;
+  margin-top: 0;
+  padding: 10px 16px;
+}
+
+.mobile-menu-footer {
+  flex: none;
+}
+
+/* Обычные телефоны (до 860 px по высоте) — пункты чуть ниже */
+@media (max-height: 860px) {
+  .mobile-menu-overlay :deep(.ant-menu-dark .ant-menu-item) {
+    height: 36px;
+    line-height: 36px;
+    margin: 1px 12px;
+  }
+}
+
+/* Невысокие экраны (iPhone SE и т. п.) — ещё плотнее: кнопки в один ряд */
+@media (max-height: 740px) {
+  .mobile-menu-footer {
+    display: flex;
+    gap: 8px;
+    padding: 0 16px 6px;
+  }
+
+  .mobile-menu-footer > div {
+    flex: 1;
+    min-width: 0;
+    padding: 0 !important;
+  }
+
+  .mobile-menu-footer .sync-last {
+    display: none;
+  }
+
+  .mobile-menu-footer :deep(.ant-btn) {
+    padding: 0 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-menu-overlay .logout-wrapper {
+    padding: 4px 16px;
+  }
+
+  .mobile-menu-overlay .mobile-menu-header {
+    padding: 6px 16px 2px;
+  }
+
+  .mobile-menu-overlay .mobile-menu-header .logo {
+    height: 30px;
+    font-size: 17px;
+  }
+
+  .mobile-menu-overlay :deep(.ant-menu-dark .ant-menu-item) {
+    height: 32px;
+    line-height: 32px;
+    margin: 1px 12px;
+  }
+
+  .mobile-menu-overlay .qr-scan-btn,
+  .mobile-menu-overlay .install-btn {
+    height: 36px;
+  }
+
+  .mobile-menu-overlay .sync-last {
+    margin-top: 2px;
+  }
 }
 
 .mobile-menu-header {
@@ -899,8 +1010,10 @@ const handleLogout = (opts) => {
 
 .mobile-menu-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding-bottom: 12px;
+  overscroll-behavior: contain;
+  padding-bottom: 8px;
 }
 
 @media (max-width: 768px) {
