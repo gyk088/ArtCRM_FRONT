@@ -109,6 +109,7 @@ const fieldRows = computed(() => {
     ['Год создания:', props.work.year],
     ['Техника:', props.work.technique],
     ['Размер работы:', props.work.size],
+    props.work.edition ? ['Тираж:', props.work.edition] : [],
   ].filter(([, value]) => value)
 })
 

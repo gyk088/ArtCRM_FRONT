@@ -71,6 +71,7 @@ export async function downloadCertificatePdf(work, { artistName = '', seriaName 
     ['Год создания:', work.year],
     ['Техника:', work.technique],
     ['Размер работы:', work.size],
+    work.edition ? ['Тираж:', work.edition] : [],
   ].filter(([, value]) => value)
 
   // Высота подогнана так, чтобы контейнер (при ширине 700px) укладывался в одну
