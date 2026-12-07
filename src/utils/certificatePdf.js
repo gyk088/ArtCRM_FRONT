@@ -2,11 +2,12 @@ import jsPDF from 'jspdf'
 import html2canvas from 'html2canvas'
 import { message } from 'ant-design-vue'
 import { escapeHtml } from './textPdf.js'
-import { fileUrl } from '@/services/const.js'
+import { fileUrl, sameOriginFileUrl } from '@/services/const.js'
 
 // Подгружаем обложку как data URL заранее, чтобы избежать "tainted canvas"
 // при кросс-доменной картинке на этапе рендера html2canvas
-async function loadImageAsDataUrl(url) {
+async function loadImageAsDataUrl(rawUrl) {
+  const url = sameOriginFileUrl(rawUrl)
   try {
     const resp = await fetch(url)
     if (!resp.ok) throw new Error('Image fetch failed')

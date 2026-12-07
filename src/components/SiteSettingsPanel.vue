@@ -124,6 +124,36 @@
               </div>
             </a-collapse-panel>
 
+            <a-collapse-panel key="results" header="Пробный период и выгоды в цифрах (самый первый экран)">
+              <div class="ss-stack">
+                <label class="ss-field"><span class="ss-label">Пробный период — заголовок плашки (пусто — плашки нет)</span><a-input v-model:value="tx.results.trialTitle" :maxlength="120" /></label>
+                <div class="ss-grid">
+                  <label class="ss-field"><span class="ss-label">Пробный период — пояснение</span><a-input v-model:value="tx.results.trialText" :maxlength="300" /></label>
+                  <label class="ss-field"><span class="ss-label">Пробный период — кнопка (пусто — без кнопки)</span><a-input v-model:value="tx.results.trialCta" :maxlength="60" /></label>
+                </div>
+              </div>
+              <div class="ss-grid">
+                <label class="ss-field"><span class="ss-label">Надпись над заголовком</span><a-input v-model:value="tx.results.eyebrow" :maxlength="200" /></label>
+                <label class="ss-field"><span class="ss-label">Заголовок</span><a-input v-model:value="tx.results.title" :maxlength="300" /></label>
+              </div>
+              <div v-for="(r, i) in tx.results.items" :key="i" class="ss-item">
+                <div class="ss-item-head">
+                  <span class="ss-item-num">{{ i + 1 }}</span>
+                  <b class="ss-item-title">{{ [r.value, r.title].filter(Boolean).join(' ') || 'Новая выгода' }}</b>
+                  <a-button size="small" :disabled="i === 0" title="Выше" @click="move(tx.results.items, i, -1)"><ArrowUpOutlined /></a-button>
+                  <a-button size="small" :disabled="i === tx.results.items.length - 1" title="Ниже" @click="move(tx.results.items, i, 1)"><ArrowDownOutlined /></a-button>
+                  <a-button size="small" danger title="Убрать" @click="tx.results.items.splice(i, 1)"><DeleteOutlined /></a-button>
+                </div>
+                <div class="ss-grid">
+                  <label class="ss-field"><span class="ss-label">Цифра (крупно)</span><a-input v-model:value="r.value" :maxlength="20" placeholder="+70%" /></label>
+                  <label class="ss-field"><span class="ss-label">Что это</span><a-input v-model:value="r.title" :maxlength="80" placeholder="к скорости работы" /></label>
+                </div>
+                <label class="ss-field"><span class="ss-label">Пояснение</span><a-input v-model:value="r.text" :maxlength="250" /></label>
+              </div>
+              <a-button :disabled="tx.results.items.length >= 12" @click="tx.results.items.push({ value: '', title: '', text: '' })"><PlusOutlined /> Добавить выгоду</a-button>
+              <p v-if="!tx.results.items.length" class="ss-hint">Нет выгод — блок на лендинге не показывается.</p>
+            </a-collapse-panel>
+
             <a-collapse-panel key="benefits" header="Полоса преимуществ (4 пункта под первым экраном)">
               <div class="ss-grid">
                 <div v-for="(b, i) in tx.benefits" :key="i" class="ss-pair">

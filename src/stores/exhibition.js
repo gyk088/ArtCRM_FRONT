@@ -94,7 +94,8 @@ export const useExhibition = defineStore('exhibition', {
     /**
      * PUT /api/v1/exhibitions/:id - Обновить выставку
      */
-    async updateExhibition(id, data) {
+    // opts.silent — без всплывашки «Выставка обновлена» (автосохранение состава работ)
+    async updateExhibition(id, data, { silent = false } = {}) {
       let result = null
       try {
         const resp = await apiClient.put(`/api/v1/exhibitions/${id}`, data)
@@ -102,7 +103,7 @@ export const useExhibition = defineStore('exhibition', {
         if (result) {
           const index = this.listExhibitions.findIndex(e => e.id === id)
           if (index !== -1) this.listExhibitions[index] = result
-          notifyServerSuccess('Выставка обновлена')
+          if (!silent) notifyServerSuccess('Выставка обновлена')
         }
       } catch (e) {
         console.error('Error updating exhibition:', e)

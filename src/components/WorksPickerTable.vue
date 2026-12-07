@@ -389,6 +389,18 @@ watch(tileCols, () => nextTick(() => tileVirtualizer.value.measure()))
   color: var(--text-body);
 }
 
+/* строка фиксированной высоты (rowHeight) — длинный текст (например,
+   «Техника») обрезаем до двух строк, иначе он налезает на соседние строки */
+.wpt-td:not(.wpt-td-select) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-height: 100%;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
 .wpt-td-select {
   display: flex;
   align-items: center;

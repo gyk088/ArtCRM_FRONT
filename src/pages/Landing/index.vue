@@ -3,7 +3,7 @@
     <!-- Шапка -->
     <header class="lp-nav" :class="{ 'lp-nav-solid': scrolled }">
       <div class="lp-wrap lp-nav-inner">
-        <a href="#top" class="lp-logo" @click.prevent="scrollTo('top')">ART CRM</a>
+        <a href="#top" class="lp-logo" aria-label="ArtCRM — наверх" @click.prevent="scrollTo('top')"><BrandLogo theme="light" :size="30" /></a>
         <nav class="lp-links">
           <a href="#features" @click.prevent="scrollTo('features')">Возможности</a>
           <a href="#pricing" @click.prevent="scrollTo('pricing')">Тарифы</a>
@@ -13,8 +13,36 @@
       </div>
     </header>
 
+    <!-- Выгоды в цифрах + пробный период — самый первый экран -->
+    <section v-if="results.length || t.results.trialTitle" id="top" class="lp-results">
+      <div class="lp-wrap">
+        <div v-if="t.results.trialTitle" class="lp-trial">
+          <GiftOutlined class="lp-trial-icon" />
+          <div class="lp-trial-text">
+            <b>{{ f(t.results.trialTitle) }}</b>
+            <span v-if="t.results.trialText">{{ f(t.results.trialText) }}</span>
+          </div>
+          <button v-if="t.results.trialCta" type="button" class="lp-btn lp-btn-primary lp-trial-btn" @click="choosePlan(null)">{{ f(t.results.trialCta) }}</button>
+        </div>
+
+        <template v-if="results.length">
+          <div class="lp-section-head">
+            <span class="lp-eyebrow">{{ f(t.results.eyebrow) }}</span>
+            <h2>{{ f(t.results.title) }}</h2>
+          </div>
+          <div class="lp-results-grid">
+            <div v-for="(r, i) in results" :key="i" class="lp-result">
+              <div class="lp-result-value">{{ f(r.value) }}</div>
+              <div class="lp-result-title">{{ f(r.title) }}</div>
+              <p v-if="r.text" class="lp-result-text">{{ f(r.text) }}</p>
+            </div>
+          </div>
+        </template>
+      </div>
+    </section>
+
     <!-- Первый экран -->
-    <section id="top" class="lp-hero">
+    <section :id="results.length || t.results.trialTitle ? 'hero' : 'top'" class="lp-hero" :class="{ 'lp-hero-second': results.length || t.results.trialTitle }">
       <div class="lp-wrap lp-hero-inner">
         <div class="lp-hero-text">
           <span class="lp-eyebrow">{{ f(t.hero.eyebrow) }}</span>
@@ -233,7 +261,7 @@
 
     <footer class="lp-footer">
       <div class="lp-wrap lp-footer-inner">
-        <span class="lp-logo">ART CRM</span>
+        <span class="lp-logo"><BrandLogo :size="26" /></span>
         <span>© {{ new Date().getFullYear() }} {{ f(t.footer.copyright) }}</span>
         <span v-if="contactLinks.length" class="lp-footer-contacts">
           <a v-for="c in contactLinks" :key="c.href" :href="c.href" :target="c.external ? '_blank' : null" :rel="c.external ? 'noopener' : null">{{ c.text }}</a>
@@ -245,12 +273,13 @@
 </template>
 
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Лендинг ArtCRM (/landing): возможности со скриншотами, тарифы, заявка.
 // Заявки уходят в POST /api/v1/leads и видны супер-админу в Админ-панели → «Заявки».
 // Скриншоты (public/landing/*.webp) сняты с демо-галереи с вымышленными данными.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
-  AppstoreOutlined, LinkOutlined, LineChartOutlined, CloudSyncOutlined,
+  AppstoreOutlined, LinkOutlined, LineChartOutlined, CloudSyncOutlined, GiftOutlined,
 } from '@ant-design/icons-vue'
 import apiClient from '@/services/api.js'
 import { site, loadSiteSettings, fillText, formatPrice, planLabels } from '@/services/siteSettings.js'
@@ -264,6 +293,8 @@ const BENEFIT_ICONS = [AppstoreOutlined, LinkOutlined, LineChartOutlined, CloudS
 const t = computed(() => resolveTexts(site.texts))
 const pricing = computed(() => site.pricing)
 const features = computed(() => t.value.features.filter(x => !x.hidden))
+// выгоды без цифры и заголовка (пустые строки из настроек) не показываем
+const results = computed(() => t.value.results.items.filter(r => (r.value || r.title).trim()))
 const f = (text, extra) => fillText(text, extra, pricing.value)
 const price = (n) => formatPrice(n, pricing.value)
 const collectorPrice = computed(() =>
@@ -484,9 +515,8 @@ h3 {
 }
 
 .lp-logo {
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -589,6 +619,186 @@ h3 {
   bottom: 0;
   width: 30%;
   max-width: 200px;
+}
+
+/* === Выгоды в цифрах + пробный период (самый первый экран) === */
+.lp-results {
+  position: relative;
+  padding: 116px 0 90px;
+  background:
+    radial-gradient(900px 520px at 85% 0%, rgba(200, 183, 137, 0.34), transparent 60%),
+    radial-gradient(700px 500px at 0% 100%, rgba(181, 72, 43, 0.08), transparent 60%);
+}
+
+/* герой идёт вторым — шапка над ним уже не висит */
+.lp-hero.lp-hero-second {
+  padding-top: 40px;
+  background: none;
+}
+
+.lp-trial {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin: 0 0 64px;
+  padding: 22px 26px;
+  color: #e9e4d8;
+  background:
+    radial-gradient(500px 200px at 100% 0%, rgba(200, 183, 137, 0.28), transparent 70%),
+    var(--lp-dark);
+  border-radius: 22px;
+  box-shadow: 0 18px 44px rgba(22, 21, 26, 0.22);
+}
+
+.lp-trial-icon {
+  flex-shrink: 0;
+  padding: 14px;
+  font-size: 26px;
+  color: var(--lp-dark);
+  background: var(--lp-gold-light);
+  border-radius: 16px;
+}
+
+.lp-trial-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.lp-trial-text b {
+  display: block;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 600;
+  line-height: 1.1;
+  color: #fff;
+}
+
+.lp-trial-text span {
+  display: block;
+  margin-top: 6px;
+  font-size: 15px;
+  color: #b9b3a5;
+}
+
+.lp-trial-btn {
+  flex-shrink: 0;
+}
+
+.lp-results .lp-section-head {
+  margin-bottom: 44px;
+}
+
+.lp-results-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.lp-result {
+  position: relative;
+  padding: 28px 24px 24px;
+  background: var(--lp-card);
+  border: 1px solid var(--lp-line);
+  border-radius: 20px;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* золотая полоска сверху карточки */
+.lp-result::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 3px;
+  background: linear-gradient(90deg, var(--lp-gold), var(--lp-gold-light));
+  border-radius: 0 0 3px 3px;
+}
+
+.lp-result:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 34px rgba(29, 27, 23, 0.08);
+}
+
+.lp-result-value {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(42px, 4.4vw, 56px);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--lp-gold);
+  letter-spacing: -0.01em;
+  font-variant-numeric: lining-nums;
+  font-feature-settings: "lnum" 1;
+}
+
+.lp-result-title {
+  margin-top: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--lp-ink);
+}
+
+.lp-result-text {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--lp-muted);
+}
+
+@media (max-width: 1100px) {
+  .lp-results-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .lp-trial {
+    flex-wrap: wrap;
+    margin-bottom: 48px;
+    padding: 20px;
+  }
+
+  .lp-trial-text {
+    flex-basis: calc(100% - 80px);
+  }
+
+  .lp-trial-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .lp-results {
+    padding: 96px 0 56px;
+  }
+
+  .lp-results-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .lp-result {
+    padding: 20px 14px 16px;
+    border-radius: 16px;
+  }
+
+  .lp-result::before {
+    left: 14px;
+    right: 14px;
+  }
+
+  .lp-result-value {
+    font-size: 36px;
+  }
+
+  .lp-result-title {
+    font-size: 14px;
+  }
+
+  .lp-result-text {
+    display: none;
+  }
 }
 
 /* === Полоса преимуществ === */

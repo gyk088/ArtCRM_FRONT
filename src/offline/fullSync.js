@@ -61,10 +61,16 @@ export const fullSync = reactive({
   problems: 0,
   error: '',
   lastAt: null,
+  // время последней синхронизации прочитано с устройства (до этого lastAt
+  // ещё не известно — подсказку «сделайте синхронизацию» не показываем)
+  lastAtLoaded: false,
   cancelled: false,
 })
 
-idbGet('meta', 'fullSyncAt').then(t => { fullSync.lastAt = t || null }).catch(() => {})
+idbGet('meta', 'fullSyncAt')
+  .then(t => { fullSync.lastAt = t || null })
+  .catch(() => {})
+  .finally(() => { fullSync.lastAtLoaded = true })
 
 const asList = (d) => (Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : Array.isArray(d?.rows) ? d.rows : [])
 

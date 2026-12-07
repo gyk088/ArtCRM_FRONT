@@ -6,7 +6,10 @@
         <h2 class="page-title">{{ isNewWork ? "Новая работа" : "Редактировать работу" }}</h2>
         <span v-if="!isNewWork" class="header-history"><HistoryButton type="art" :id="workId" title="История работы и продажи" /></span>
       </div>
-      <p class="page-subtitle">{{ form.name || "Без названия" }}</p>
+      <p class="page-subtitle">
+        <template v-if="copiedFrom">Копия работы «{{ copiedFrom }}» — укажите название и изображения</template>
+        <template v-else>{{ form.name || "Без названия" }}</template>
+      </p>
     </div>
 
     <a-spin :spinning="loading" wrapperClassName="edit-spin-wrapper">
@@ -258,7 +261,7 @@
               </div>
               <p v-if="barcodeError" class="barcode-error">{{ barcodeError }}</p>
               <BarcodeSvg v-else-if="form.barcode" :value="form.barcode" :height="44" class="barcode-preview" />
-              <p class="qty-hint">Номер печатается на этикетке (список работ → «Штрихкоды» → «Печать этикеток») и сканируется в «Инвентаризации».</p>
+              <p class="qty-hint barcode-hint">Номер печатается на этикетке (список работ → «Штрихкоды» → «Печать этикеток») и сканируется в «Инвентаризации».</p>
             </section>
 
             <section class="form-section">
@@ -524,9 +527,50 @@ watch(() => form.status, (value, prev) => {
   saleCardRef.value.openForStatus(sold.name)
 })
 
+// «Копировать» из списка работ (?copy=<id>): новая работа с данными исходной,
+// кроме названия, изображений и штрихкода (он уникален); статус продажи не
+// переносим — новая работа ещё не продана
+const copiedFrom = ref('')
+const loadCopySource = async () => {
+  const sourceId = typeof route.query.copy === 'string' ? route.query.copy : ''
+  if (!sourceId) return
+  loading.value = true
+  try {
+    const work = await artWorkStore.getArtWorkById(sourceId)
+    if (!work) return
+    const soldId = statusesStore.soldStatus?.id
+    Object.assign(form, {
+      name: '',
+      technique: work.technique || '',
+      size: work.size || '',
+      year: work.year ? String(work.year) : '',
+      description: work.description || '',
+      address: getNameById(work.location, locationsStore, 'listLocations'),
+      seria: work.seria || null,
+      media: work.media || null,
+      status: work.status && work.status !== soldId ? work.status : null,
+      tags: Array.isArray(work.tags) ? [...work.tags] : [],
+      artist: work.artist || null,
+      price: work.price || '',
+      currency: work.currency || 'RUB',
+      edition: work.edition || '',
+      barcode: '',
+      quantity: work.quantity ?? null,
+      images: [],
+      avatar: null,
+    })
+    copiedFrom.value = work.name || 'без названия'
+  } catch (error) {
+    console.error('Error loading work to copy:', error)
+    message.error('Не удалось загрузить работу для копирования')
+  } finally {
+    loading.value = false
+  }
+}
+
 // Загрузка работы для редактирования
 const loadArtWork = async () => {
-  if (workId === 'new') return
+  if (workId === 'new') return loadCopySource()
   // Уже ушли со страницы, пока грузились справочники — работу не запрашиваем
   if (route.name !== 'edit-work') return
 
@@ -1794,6 +1838,11 @@ function goBack() {
   display: block;
   margin-top: 10px;
   max-height: 80px;
+}
+
+.barcode-hint {
+  margin-top: 10px !important;
+  line-height: 1.5;
 }
 
 .barcode-error {

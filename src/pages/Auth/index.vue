@@ -3,10 +3,7 @@
     <div class="auth-img">
       <div class="auth-img-overlay">
         <div class="auth-img-brand">
-          <div class="brand-badge">
-            <FormatPainterOutlined />
-          </div>
-          <span class="brand-word">ART CRM</span>
+          <BrandLogo :size="40" class="auth-brand-logo" />
         </div>
         <p class="auth-img-tagline">Пространство для управления вашим творчеством</p>
       </div>
@@ -15,10 +12,7 @@
     <div class="auth-login-form">
       <div class="auth-card">
         <div class="auth-card-logo">
-          <div class="brand-badge">
-            <FormatPainterOutlined />
-          </div>
-          <span class="brand-word">ART CRM</span>
+          <BrandLogo theme="light" :size="32" />
         </div>
 
         <h2 class="auth-title">{{ titleByMode[mode] }}</h2>
@@ -324,6 +318,7 @@
 </template>
 
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 import { reactive, ref, computed, onMounted, watch } from "vue";
 import { message } from "ant-design-vue";
 import { useRoute, useRouter } from "vue-router";
@@ -552,6 +547,10 @@ const onSubmit = async () => {
   font-size: 24px;
   letter-spacing: 0.08em;
   color: #fff;
+}
+
+.auth-brand-logo {
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.55));
 }
 
 .auth-img-brand .brand-word {

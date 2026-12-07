@@ -18,7 +18,7 @@ function statusLine(name, color) {
       border: 1px solid ${hex}; background: rgba(${r}, ${g}, ${b}, 0.12); color: ${hex}; font-weight: 600;">${escapeHtml(String(name))}</span>
   </div>`
 }
-import { fileUrl } from '@/services/const.js'
+import { fileUrl, sameOriginFileUrl } from '@/services/const.js'
 
 // fetch()/<img> не имеют встроенного таймаута — если файл недоступен, но
 // соединение не рвётся явно (зависший прокси, недоступный CORS-хост и т.п.),
@@ -39,7 +39,8 @@ export function withTimeout(promise, ms) {
 // Подгружаем обложку как data URL заранее, чтобы избежать "tainted canvas"
 // при кросс-доменной картинке на этапе рендера html2canvas — тот же приём,
 // что и в certificatePdf.js
-export async function loadImageAsDataUrl(url) {
+export async function loadImageAsDataUrl(rawUrl) {
+  const url = sameOriginFileUrl(rawUrl)
   try {
     const resp = await withTimeout(fetch(url), 8000)
     if (!resp.ok) throw new Error('Image fetch failed')

@@ -60,8 +60,26 @@
         </p>
 
         <div class="card-meta">
-          <PictureOutlined />
-          {{ (exhibition.works || []).length }} {{ pluralizeWorks((exhibition.works || []).length) }}
+          <span class="meta-works">
+            <PictureOutlined />
+            {{ (exhibition.works || []).length }} {{ pluralizeWorks((exhibition.works || []).length) }}
+          </span>
+
+          <!-- просмотры публичной страницы — как у ссылок (CollectionList) -->
+          <span class="meta-views">
+            <a-tooltip title="Сколько раз всего открывали публичную страницу этой выставки — каждое открытие считается, даже повторное от одного человека">
+              <span class="meta-view-stat" @click.stop>
+                <EyeOutlined />
+                {{ exhibition.viewStats?.total || 0 }}
+              </span>
+            </a-tooltip>
+            <a-tooltip title="Сколько разных людей открывали публичную страницу этой выставки — повторные открытия одним и тем же человеком считаются один раз">
+              <span class="meta-view-stat" @click.stop>
+                <TeamOutlined />
+                {{ exhibition.viewStats?.unique || 0 }}
+              </span>
+            </a-tooltip>
+          </span>
         </div>
 
         <div class="exhibition-actions">
@@ -110,7 +128,7 @@
 import { ref, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { CopyOutlined, DeleteOutlined, PlusOutlined, FolderOpenOutlined, PictureOutlined, SearchOutlined, CalendarOutlined } from '@ant-design/icons-vue'
+import { CopyOutlined, DeleteOutlined, PlusOutlined, FolderOpenOutlined, PictureOutlined, SearchOutlined, CalendarOutlined, EyeOutlined, TeamOutlined } from '@ant-design/icons-vue'
 import { htmlToPlainText } from '@/utils/richText.js'
 import { useExhibition } from '@/stores/exhibition.js'
 import MobileMenuButton from '@/components/MobileMenuButton.vue'
@@ -373,10 +391,30 @@ function pluralizeWorks(count) {
 .card-meta {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   margin-bottom: 14px;
   font-size: 12px;
   color: var(--text-faint);
+}
+
+.meta-works {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.meta-views {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.meta-view-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: default;
 }
 
 .exhibition-actions {

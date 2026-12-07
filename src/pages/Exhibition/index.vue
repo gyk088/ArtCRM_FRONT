@@ -7,6 +7,22 @@
         <span v-if="!isNewExhibition" class="header-history"><HistoryButton type="exhibition" :id="String(route.params.id)" /></span>
       </div>
       <p class="page-subtitle">{{ form.name || "Без названия" }}</p>
+
+      <!-- просмотры публичной страницы — как у ссылок (Collection) -->
+      <div v-if="!isNewExhibition" class="view-stats">
+        <a-tooltip title="Сколько раз всего открывали публичную страницу этой выставки — каждое открытие считается, даже повторное от одного человека">
+          <span class="view-stat">
+            <EyeOutlined />
+            {{ form.viewStats?.total || 0 }}
+          </span>
+        </a-tooltip>
+        <a-tooltip title="Сколько разных людей открывали публичную страницу этой выставки — повторные открытия одним и тем же человеком считаются один раз">
+          <span class="view-stat">
+            <TeamOutlined />
+            {{ form.viewStats?.unique || 0 }}
+          </span>
+        </a-tooltip>
+      </div>
     </div>
 
     <div class="edit-container">
@@ -388,13 +404,16 @@
                 </template>
               </a-button>
             </a-tooltip>
-            <a-tooltip title="Удалить">
-              <a-button type="text" danger class="delete-row-btn" @click.stop="removeSelectedWork(record.id)">
-                <template #icon>
-                  <DeleteOutlined />
-                </template>
-              </a-button>
-            </a-tooltip>
+            <!-- убирается сразу (сохраняется без общего «Сохранить») — поэтому с подтверждением -->
+            <a-popconfirm title="Убрать работу из выставки?" ok-text="Да" cancel-text="Нет" @confirm="removeSelectedWork(record.id)">
+              <a-tooltip title="Убрать из выставки">
+                <a-button type="text" danger class="delete-row-btn" @click.stop>
+                  <template #icon>
+                    <DeleteOutlined />
+                  </template>
+                </a-button>
+              </a-tooltip>
+            </a-popconfirm>
           </template>
           <template v-else>
             {{ record[column.dataIndex] }}
@@ -417,13 +436,22 @@
       title="Выберите работы"
       :width="isMobile ? '96vw' : '1300px'"
       centered
-      ok-text="Сохранить"
-      cancel-text="Отмена"
       class="works-modal"
       :get-container="false"
-      :confirm-loading="savingWorks"
-      @ok="addSelectedWorks"
     >
+      <!-- выбор сохраняется сразу (queueWorksSave) — отдельного «Сохранить» нет -->
+      <template #footer>
+        <div class="works-modal-footer">
+          <span class="works-save-state" :class="`is-${worksSaveState}`">
+            <template v-if="worksSaveState === 'saving'"><LoadingOutlined /> Сохраняю…</template>
+            <template v-else-if="worksSaveState === 'saved'"><CheckOutlined /> Сохранено</template>
+            <template v-else-if="worksSaveState === 'error'">Не сохранилось — отметьте работу ещё раз</template>
+            <template v-else>Отмеченные работы сразу сохраняются в выставке</template>
+          </span>
+          <!-- без :loading — закрыть можно и во время сохранения, ожидающее досылается (watch isWorksModalOpen) -->
+          <a-button type="primary" @click="isWorksModalOpen = false">Готово</a-button>
+        </div>
+      </template>
       <div class="modal-filters-panel">
         <a-select id="exhibitionFilterArtist" v-model:value="filterArtist" mode="multiple" option-filter-prop="label" placeholder="Художник" allowClear style="width: 180px" max-tag-count="responsive" :options="artistOptions" />
         <a-select id="exhibitionFilterLocation" v-model:value="filterLocation" mode="multiple" option-filter-prop="label" placeholder="Локация" allowClear style="width: 180px" max-tag-count="responsive" :options="locationOptions" />
@@ -502,9 +530,13 @@
 
 <script setup>
 import { fileUrl as buildFileUrl } from '@/services/const.js'
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  LoadingOutlined,
+  CheckOutlined,
+  EyeOutlined,
+  TeamOutlined,
   PictureOutlined,
   PlusOutlined,
   DeleteOutlined,
@@ -626,6 +658,7 @@ const form = reactive({
   description: '',
   avatar: null,
   works: [],
+  viewStats: { total: 0, unique: 0 }, // просмотры публичной страницы (с сервера)
   photos: [], // [{id, caption, file: {id, ext, name, url}}]
   visibleFields: {
     technique: true,
@@ -690,6 +723,8 @@ onMounted(async () => {
         visibleFields: { ...form.visibleFields, ...existing.visibleFields },
         photos: existing.photos || [],
       })
+      // состав — список id работ (старый ответ сервера мог прислать объекты)
+      form.works = (existing.works || []).map(w => (w && typeof w === 'object' ? w.id : w)).filter(Boolean)
       form.description = toEditableHtml(form.description)
       descriptionEditor.value?.commands.setContent(form.description)
     }
@@ -904,8 +939,102 @@ const selectedWorksData = computed(() => {
 })
 
 function removeSelectedWork(id) {
-  form.works = form.works.filter(w => w !== id)
+  const next = form.works.filter(w => w !== id)
+  if (isNewExhibition.value) {
+    form.works = next
+    return
+  }
+  // убрали из списка — сразу сохраняем, без общего «Сохранить»
+  selectedRowKeys.value = next
+  flushWorksSave()
 }
+
+// === Состав работ сохраняется сразу ===
+// Отметили/сняли работу в окне выбора (или убрали из списка) — через
+// полсекунды состав уходит на сервер (быстрые клики — одним запросом).
+// Новая выставка при первом выборе работ создаётся автоматически.
+const worksSaveState = ref('idle') // idle | saving | saved | error
+let worksSaveTimer = null
+let worksSaveChain = Promise.resolve()
+
+const toIds = (list) => (Array.isArray(list) ? list.map(w => (w && typeof w === 'object' ? w.id : w)).filter(Boolean) : [])
+const sameIds = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
+
+function queueWorksSave(delay = 500) {
+  clearTimeout(worksSaveTimer)
+  worksSaveState.value = 'saving'
+  worksSaveTimer = setTimeout(flushWorksSave, delay)
+}
+
+function flushWorksSave() {
+  clearTimeout(worksSaveTimer)
+  worksSaveTimer = null
+  // по очереди: следующий запрос — после предыдущего, всегда с последним выбором
+  worksSaveChain = worksSaveChain.then(() => persistWorks()).catch(() => { worksSaveState.value = 'error' })
+  return worksSaveChain
+}
+
+async function persistWorks() {
+  const ids = [...selectedRowKeys.value]
+  if (isNewExhibition.value && !ids.length) {
+    form.works = ids
+    worksSaveState.value = 'idle'
+    return
+  }
+  if (!isNewExhibition.value && sameIds(ids, form.works)) {
+    worksSaveState.value = 'saved'
+    return
+  }
+  worksSaveState.value = 'saving'
+
+  let result
+  if (isNewExhibition.value) {
+    // работ без выставки не бывает — создаём её с тем, что уже заполнено
+    result = await exhibitionStore.createExhibition({
+      ...buildPayload(),
+      name: (form.name || '').trim() || 'Новая выставка',
+      works: ids,
+    })
+    if (result) {
+      form.name = result.name
+      await router.replace({ name: 'edit-exhibition', params: { id: result.id } })
+    }
+  } else {
+    result = await exhibitionStore.updateExhibition(route.params.id, { works: ids }, { silent: true })
+  }
+  if (!result) {
+    worksSaveState.value = 'error'
+    return
+  }
+
+  // состав — как его сохранил сервер: не принятые работы снимаем и говорим об этом
+  const saved = result.works ? toIds(result.works) : ids
+  const dropped = ids.filter(id => !saved.includes(id))
+  if (dropped.length) {
+    message.warning(`Не удалось добавить работ: ${dropped.length} — у вас нет к ним доступа`)
+    selectedRowKeys.value = selectedRowKeys.value.filter(id => !dropped.includes(id))
+  }
+  form.works = saved
+  worksSaveState.value = 'saved'
+}
+
+// Отметки в окне выбора — сохраняем
+watch(selectedRowKeys, (keys) => {
+  if (!isWorksModalOpen.value) return
+  // открыли окно (выбор = текущий состав) — сохранять нечего
+  if (!worksSaveTimer && worksSaveState.value === 'idle' && sameIds(keys, form.works)) return
+  queueWorksSave()
+})
+
+// Закрыли окно — отправляем то, что ещё ждёт
+watch(isWorksModalOpen, (open) => {
+  if (open) worksSaveState.value = 'idle'
+  else if (worksSaveTimer) flushWorksSave()
+})
+
+onBeforeUnmount(() => {
+  if (worksSaveTimer) flushWorksSave()
+})
 
 // Выгрузка каталога — все добавленные работы, по одной на страницу PDF,
 // с учётом тех же переключателей видимости полей, что и на публичной странице.
@@ -976,7 +1105,15 @@ const addSelectedWorks = async () => {
     const result = await exhibitionStore.updateExhibition(route.params.id, { works: newWorks })
     if (!result) return // ошибка уже показана в сторе — модалку оставляем открытой для повтора
 
-    form.works = newWorks
+    // состав — как его сохранил сервер (а не локальный выбор): если какие-то
+    // работы не приняты, это видно сразу, а не после повторного открытия
+    const saved = Array.isArray(result.works)
+      ? result.works.map(w => (w && typeof w === 'object' ? w.id : w)).filter(Boolean)
+      : newWorks
+    const dropped = newWorks.filter(id => !saved.includes(id)).length
+    if (dropped) message.warning(`Не удалось добавить работ: ${dropped} — у вас нет к ним доступа`)
+    form.works = saved
+    selectedRowKeys.value = [...saved]
     isWorksModalOpen.value = false
   } finally {
     savingWorks.value = false
@@ -992,7 +1129,24 @@ const saveChanges = async () => {
     return
   }
 
-  const payload = {
+  // выбор работ, который ещё ждёт отправки, — сначала он
+  if (worksSaveTimer) flushWorksSave()
+  await worksSaveChain
+
+  const payload = buildPayload()
+
+  const result = isNewExhibition.value
+    ? await exhibitionStore.createExhibition(payload)
+    : await exhibitionStore.updateExhibition(route.params.id, payload)
+
+  if (!result) return
+
+  router.push('/home/exhibition')
+}
+
+// Данные выставки из формы — для «Сохранить» и автосоздания при выборе работ
+function buildPayload() {
+  return {
     name: form.name,
     subtitle: form.subtitle,
     artistOrGallery: form.artistOrGallery,
@@ -1007,14 +1161,6 @@ const saveChanges = async () => {
     currencyRate: form.currencyRate || 1,
     currencyRounding: form.currencyRounding || 1,
   }
-
-  const result = isNewExhibition.value
-    ? await exhibitionStore.createExhibition(payload)
-    : await exhibitionStore.updateExhibition(route.params.id, payload)
-
-  if (!result) return
-
-  router.push('/home/exhibition')
 }
 
 function goBack() {
@@ -1777,5 +1923,49 @@ function goBack() {
   .table-header { flex-direction: column; align-items: stretch !important; gap: 10px; }
   .table-header-actions { flex-direction: column; }
   .table-header-actions .ant-btn { width: 100%; height: 40px; }
+}
+
+/* === Окно выбора работ: выбор сохраняется сразу === */
+.works-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.works-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-faint, #8a8577);
+  text-align: left;
+}
+
+.works-save-state.is-saved {
+  color: #2e7d4f;
+}
+
+.works-save-state.is-error {
+  color: #c0392b;
+}
+
+/* === Просмотры публичной страницы (как у ссылок) === */
+.view-stats {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.view-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 14px;
+  background: var(--card-bg);
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: default;
 }
 </style>

@@ -33,6 +33,7 @@
           <a-radio-button value="table" title="Таблица"><UnorderedListOutlined /></a-radio-button>
           <a-radio-button value="tiles" title="Плитка"><AppstoreOutlined /></a-radio-button>
         </a-radio-group>
+        <a-button class="buttons" title="Загрузить работы из таблицы Excel" @click="isImportOpen = true"><FileExcelOutlined /> Импорт из Excel</a-button>
         <a-button class="buttons" type="primary" @click="openEditPage()">Добавить</a-button>
       </div>
     </div>
@@ -122,6 +123,9 @@
             <button class="icon-btn icon-btn-edit" title="Редактировать" @click="openEditPage(record)">
               <EditOutlined />
             </button>
+            <button class="icon-btn icon-btn-copy" title="Копировать — новая работа с теми же данными" @click="copyWork(record)">
+              <CopyOutlined />
+            </button>
             <button v-if="hasSales()" class="icon-btn icon-btn-certificate" title="Сгенерировать сертификат" @click="openCertificatePreview(record)">
               <SafetyCertificateOutlined />
             </button>
@@ -200,143 +204,77 @@
                 </div>
               </template>
               <template v-else-if="col.dataIndex === 'name'">
-                <span class="name-cell clickable-cell cell-clamp" @click.stop="openPreview(sortedData[virtualRow.index])">{{ sortedData[virtualRow.index].name }}</span>
+                <span
+                  class="ec"
+                  :class="{ 'ec-updating': isCellUpdating(sortedData[virtualRow.index], 'name') }"
+                  title="Нажмите, чтобы изменить"
+                  @click.stop="openCellEditor($event, sortedData[virtualRow.index], 'name')"
+                ><span class="name-cell cell-clamp">{{ sortedData[virtualRow.index].name }}</span><EditOutlined class="ec-pen" /></span>
                 <span v-if="sortedData[virtualRow.index].imported" class="imported-pill" title="Добавлено из импортированной ссылки">
                   <ImportOutlined />
                   Импорт
                 </span>
               </template>
               <template v-else-if="col.dataIndex === 'artist'">
-                <a-dropdown :trigger="['click']" @click.stop>
-                  <span
-                    class="editable-cell cell-clamp"
-                    :class="{ 'editable-cell-updating': isCellUpdating(sortedData[virtualRow.index], 'artist') }"
-                    @click.stop
-                  >
-                    {{ getArtistName(sortedData[virtualRow.index].artist) || 'Не указан' }}
-                  </span>
-                  <template #overlay>
-                    <a-menu @click="({ key }) => handleFieldChange(sortedData[virtualRow.index], 'artist', key)">
-                      <a-menu-item v-for="artist in artistOptions" :key="artist.value">
-                        {{ artist.label }}
-                      </a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
+                <span
+                  class="ec"
+                  :class="{ 'ec-updating': isCellUpdating(sortedData[virtualRow.index], 'artist') }"
+                  title="Нажмите, чтобы изменить"
+                  @click.stop="openCellEditor($event, sortedData[virtualRow.index], 'artist')"
+                ><span class="cell-clamp">{{ getArtistName(sortedData[virtualRow.index].artist) || 'Не указан' }}</span><EditOutlined class="ec-pen" /></span>
               </template>
               <template v-else-if="col.dataIndex === 'seria'">
-                <a-dropdown :trigger="['click']" @click.stop>
-                  <span
-                    class="editable-cell cell-clamp"
-                    :class="{ 'editable-cell-updating': isCellUpdating(sortedData[virtualRow.index], 'seria') }"
-                    @click.stop
-                  >
-                    {{ getSeriaName(sortedData[virtualRow.index].seria) || 'Не указана' }}
-                  </span>
-                  <template #overlay>
-                    <a-menu @click="({ key }) => handleFieldChange(sortedData[virtualRow.index], 'seria', key)">
-                      <a-menu-item v-for="seria in seriaOptions" :key="seria.value">
-                        {{ seria.label }}
-                      </a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
+                <span
+                  class="ec"
+                  :class="{ 'ec-updating': isCellUpdating(sortedData[virtualRow.index], 'seria') }"
+                  title="Нажмите, чтобы изменить"
+                  @click.stop="openCellEditor($event, sortedData[virtualRow.index], 'seria')"
+                ><span class="cell-clamp">{{ getSeriaName(sortedData[virtualRow.index].seria) || 'Не указана' }}</span><EditOutlined class="ec-pen" /></span>
               </template>
               <template v-else-if="col.dataIndex === 'media'">
-                <a-dropdown :trigger="['click']" @click.stop>
-                  <span
-                    class="editable-cell cell-clamp"
-                    :class="{ 'editable-cell-updating': isCellUpdating(sortedData[virtualRow.index], 'media') }"
-                    @click.stop
-                  >
-                    {{ getMediaName(sortedData[virtualRow.index].media) || 'Не указано' }}
-                  </span>
-                  <template #overlay>
-                    <a-menu @click="({ key }) => handleFieldChange(sortedData[virtualRow.index], 'media', key)">
-                      <a-menu-item v-for="media in mediaFilterOptions" :key="media.value">
-                        {{ media.label }}
-                      </a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
+                <span
+                  class="ec"
+                  :class="{ 'ec-updating': isCellUpdating(sortedData[virtualRow.index], 'media') }"
+                  title="Нажмите, чтобы изменить"
+                  @click.stop="openCellEditor($event, sortedData[virtualRow.index], 'media')"
+                ><span class="cell-clamp">{{ getMediaName(sortedData[virtualRow.index].media) || 'Не указано' }}</span><EditOutlined class="ec-pen" /></span>
               </template>
               <template v-else-if="col.dataIndex === 'status'">
-                <a-dropdown :trigger="['click']" @click.stop>
-                  <span
-                    class="status-pill status-pill-editable"
-                    :class="[statusPillClass(sortedData[virtualRow.index].status), { 'status-pill-updating': isCellUpdating(sortedData[virtualRow.index], 'status') }]"
+                <span
+                  class="ec ec-status"
+                  :class="{ 'ec-updating': isCellUpdating(sortedData[virtualRow.index], 'status') }"
+                  title="Нажмите, чтобы изменить"
+                  @click.stop="openCellEditor($event, sortedData[virtualRow.index], 'status')"
+                ><span
+                    class="status-pill"
+                    :class="statusPillClass(sortedData[virtualRow.index].status)"
                     :style="getStatusColorStyle(sortedData[virtualRow.index].status)"
-                    @click.stop
-                  >
-                    {{ getStatusName(sortedData[virtualRow.index].status) || 'Не указан' }}
-                  </span>
-                  <template #overlay>
-                    <a-menu @click="({ key }) => handleFieldChange(sortedData[virtualRow.index], 'status', key)">
-                      <a-menu-item v-for="status in statusOptions" :key="status.value">
-                        {{ status.label }}
-                      </a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
+                  >{{ getStatusName(sortedData[virtualRow.index].status) || 'Не указан' }}</span><EditOutlined class="ec-pen" /></span>
               </template>
               <template v-else-if="col.dataIndex === 'tags'">
-                <!-- Теги: клик по ячейке — список тегов с галочками, правка прямо в таблице -->
-                <a-dropdown :trigger="['click']" @click.stop>
-                  <span
-                    class="editable-cell tags-cell"
-                    :class="{ 'editable-cell-updating': isCellUpdating(sortedData[virtualRow.index], 'tags') }"
-                    @click.stop
-                  >
-                    <TagChips
-                      v-if="(sortedData[virtualRow.index].tags || []).length"
-                      :ids="sortedData[virtualRow.index].tags"
-                      small
-                      :max="3"
-                    />
-                    <span v-else class="tags-cell-empty">Добавить</span>
-                  </span>
-                  <template #overlay>
-                    <a-menu
-                      class="tags-menu"
-                      @click="({ key }) => toggleWorkTag(sortedData[virtualRow.index], key)"
-                    >
-                      <a-menu-item v-for="tag in tagsStore.listTags" :key="tag.id">
-                        <span class="tags-menu-item">
-                          <CheckOutlined
-                            class="tags-menu-check"
-                            :style="{ visibility: (sortedData[virtualRow.index].tags || []).includes(tag.id) ? 'visible' : 'hidden' }"
-                          />
-                          <span class="tags-menu-dot" :style="{ background: tag.color || '#c9c3b6' }" />
-                          {{ tag.name }}
-                        </span>
-                      </a-menu-item>
-                      <a-menu-item v-if="!tagsStore.listTags.length" key="__empty" disabled>
-                        Тегов пока нет — создайте их в Справочнике
-                      </a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
+                <span
+                  class="ec ec-tags"
+                  :class="{ 'ec-updating': isCellUpdating(sortedData[virtualRow.index], 'tags') }"
+                  title="Нажмите, чтобы изменить"
+                  @click.stop="openCellEditor($event, sortedData[virtualRow.index], 'tags')"
+                ><TagChips v-if="(sortedData[virtualRow.index].tags || []).length" :ids="sortedData[virtualRow.index].tags" small :max="3" />
+                  <span v-else class="tags-cell-empty">Добавить</span><EditOutlined class="ec-pen" /></span>
               </template>
               <template v-else-if="col.dataIndex === 'location'">
-                <a-dropdown :trigger="['click']" @click.stop>
-                  <span
-                    class="editable-cell cell-clamp"
-                    :class="{ 'editable-cell-updating': isCellUpdating(sortedData[virtualRow.index], 'location') }"
-                    @click.stop
-                  >
-                    {{ getLocationName(sortedData[virtualRow.index].location) || 'Не указана' }}
-                  </span>
-                  <template #overlay>
-                    <a-menu @click="({ key }) => handleFieldChange(sortedData[virtualRow.index], 'location', key)">
-                      <a-menu-item v-for="location in locationOptions" :key="location.value">
-                        {{ location.label }}
-                      </a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
+                <span
+                  class="ec"
+                  :class="{ 'ec-updating': isCellUpdating(sortedData[virtualRow.index], 'location') }"
+                  title="Нажмите, чтобы изменить"
+                  @click.stop="openCellEditor($event, sortedData[virtualRow.index], 'location')"
+                ><span class="cell-clamp">{{ getLocationName(sortedData[virtualRow.index].location) || 'Не указана' }}</span><EditOutlined class="ec-pen" /></span>
               </template>
               <template v-else-if="col.dataIndex === 'price'">
-                <span v-if="sortedData[virtualRow.index].price" class="cell-clamp">{{ formatPrice(sortedData[virtualRow.index].price) }} {{ getCurrencySymbol(sortedData[virtualRow.index].currency) }}</span>
+                <span
+                  class="ec"
+                  :class="{ 'ec-updating': isCellUpdating(sortedData[virtualRow.index], 'price') }"
+                  title="Нажмите, чтобы изменить"
+                  @click.stop="openCellEditor($event, sortedData[virtualRow.index], 'price')"
+                ><span class="cell-clamp">{{ sortedData[virtualRow.index].price ? `${formatPrice(sortedData[virtualRow.index].price)} ${getCurrencySymbol(sortedData[virtualRow.index].currency)}` : '—' }}</span><EditOutlined class="ec-pen" /></span>
                 <span
                   v-if="sortedData[virtualRow.index].sale && hasSales()"
                   class="sold-pill"
@@ -346,6 +284,9 @@
               <template v-else-if="col.dataIndex === 'actions'">
                 <button class="icon-btn icon-btn-edit" title="Редактировать" @click.stop="openEditPage(sortedData[virtualRow.index])">
                   <EditOutlined />
+                </button>
+                <button class="icon-btn icon-btn-copy" title="Копировать — новая работа с теми же данными" @click.stop="copyWork(sortedData[virtualRow.index])">
+                  <CopyOutlined />
                 </button>
                 <button
                   v-if="hasSales()"
@@ -367,6 +308,14 @@
                 <button class="icon-btn icon-btn-danger" title="Удалить" @click.stop="deleteRow(sortedData[virtualRow.index].id)">
                   <DeleteOutlined />
                 </button>
+              </template>
+              <template v-else-if="['technique', 'size', 'year'].includes(col.dataIndex)">
+                <span
+                  class="ec"
+                  :class="{ 'ec-updating': isCellUpdating(sortedData[virtualRow.index], col.dataIndex) }"
+                  title="Нажмите, чтобы изменить"
+                  @click.stop="openCellEditor($event, sortedData[virtualRow.index], col.dataIndex)"
+                ><span class="cell-clamp">{{ sortedData[virtualRow.index][col.dataIndex] || '—' }}</span><EditOutlined class="ec-pen" /></span>
               </template>
               <template v-else>
                 <span class="cell-clamp">{{ sortedData[virtualRow.index][col.dataIndex] }}</span>
@@ -477,6 +426,9 @@
                 <button class="icon-btn icon-btn-edit" title="Редактировать" @click="openEditPage(record)">
                   <EditOutlined />
                 </button>
+                <button class="icon-btn icon-btn-copy" title="Копировать — новая работа с теми же данными" @click="copyWork(record)">
+                  <CopyOutlined />
+                </button>
                 <button v-if="hasSales()" class="icon-btn icon-btn-certificate" title="Сгенерировать сертификат" @click="openCertificatePreview(record)">
                   <SafetyCertificateOutlined />
                 </button>
@@ -500,6 +452,11 @@
     </div>
 
     <!-- Оформление/изменение/отмена продажи из колонки «Действия» -->
+    <!-- Правка ячейки таблицы: одна всплывающая карточка на всю таблицу -->
+    <WorkCellEditor :state="cellEditor" :price-label="priceLabel()" @save="saveCellEdit" @close="cellEditor = null" />
+    <!-- Импорт работ из Excel: файл → колонки → загрузка с прогрессом -->
+    <WorksImportModal v-model:open="isImportOpen" @done="onImportDone" />
+
     <!-- Печать этикеток со штрихкодом -->
     <LabelsModal v-model:open="labelsOpen" :works="labelsWorks" @created="applyBarcodes" />
 
@@ -596,10 +553,12 @@
 <script setup>
 import { hasSales, priceLabel } from '@/services/roleFeatures.js'
 import LabelsModal from '@/components/LabelsModal.vue'
+import WorkCellEditor from '@/components/WorkCellEditor.vue'
+import WorksImportModal from '@/components/WorksImportModal.vue'
 import { ref, onMounted, onBeforeUnmount, computed, h, watch, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import { BarcodeOutlined, PictureOutlined, EditOutlined, DeleteOutlined, ImportOutlined, SafetyCertificateOutlined, DollarOutlined, SearchOutlined, FilterOutlined, LoadingOutlined, CaretUpOutlined, CaretDownOutlined, CheckOutlined, UnorderedListOutlined, AppstoreOutlined, CloseOutlined } from '@ant-design/icons-vue'
+import { BarcodeOutlined, FileExcelOutlined, CopyOutlined, PictureOutlined, EditOutlined, DeleteOutlined, ImportOutlined, SafetyCertificateOutlined, DollarOutlined, SearchOutlined, FilterOutlined, LoadingOutlined, CaretUpOutlined, CaretDownOutlined, CheckOutlined, UnorderedListOutlined, AppstoreOutlined, CloseOutlined } from '@ant-design/icons-vue'
 import { Modal, message } from 'ant-design-vue'
 import apiClient from '@/services/api.js'
 import { useRouter } from 'vue-router'
@@ -893,6 +852,14 @@ function getStatusTextColor(statusId) {
   return 'var(--status-default-fg)'
 }
 
+// Импорт из Excel: после загрузки — новые работы и справочники (художники,
+// серии… могли появиться) заново с сервера
+const isImportOpen = ref(false)
+const onImportDone = async () => {
+  await loadDirectories()
+  await loadArtWorks()
+}
+
 // Загрузка всех справочников
 const loadDirectories = async () => {
   try {
@@ -1071,6 +1038,12 @@ const columns = computed(() => [
 ])
 
 // Открытие страницы редактирования
+// «Копировать»: создание новой работы, заполненной данными этой
+// (без названия, изображений и штрихкода) — см. EditWork, ?copy=<id>
+const copyWork = (record) => {
+  if (record?.id) router.push({ name: 'edit-work', params: { id: 'new' }, query: { copy: record.id } })
+}
+
 const openEditPage = (record) => {
   if (record && record.id) {
     router.push({ name: 'edit-work', params: { id: record.id } })
@@ -1081,9 +1054,36 @@ const openEditPage = (record) => {
 
 // Клик по строке таблицы целиком — открывает боковую панель просмотра,
 // кроме кликов по чекбоксу выбора и кнопкам действий
-const handleRowClick = (event, record) => {
-  if (event.target.closest('.ant-checkbox-wrapper') || event.target.closest('button') || event.target.closest('.ant-dropdown-trigger')) return
-  openPreview(record)
+// Клик по строке: ячейки открывают правку (openCellEditor), детали работы —
+// по картинке; пустое место строки ничего не делает
+const handleRowClick = () => {}
+
+// === Правка ячеек таблицы (components/WorkCellEditor.vue) ===
+const cellEditor = ref(null) // { record, field, rect }
+function openCellEditor(event, record, field) {
+  const cell = event.currentTarget.closest('.vt-td') || event.currentTarget
+  const r = cell.getBoundingClientRect()
+  cellEditor.value = { record, field, rect: { top: r.top, bottom: r.bottom, left: r.left, width: r.width } }
+}
+async function saveCellEdit(patch) {
+  const st = cellEditor.value
+  if (!st) return
+  const record = st.record
+  const fields = Object.keys(patch)
+  // «Статус продажи» у непроданной работы — сначала оформление продажи
+  const sold = statusesStore.soldStatus
+  if ('status' in patch && sold && patch.status === sold.id && availableOf(record) > 0) {
+    cellEditor.value = null
+    openSaleModal(record, soldStatusNotice(sold.name))
+    return
+  }
+  cellEditor.value = null
+  updatingCell.value = { id: record.id, field: fields[0] }
+  try {
+    await artWorkStore.patchArtWork(record.id, patch)
+  } finally {
+    updatingCell.value = { id: null, field: null }
+  }
 }
 
 // Удаление записи через API
@@ -1959,6 +1959,15 @@ onMounted(async () => {
   color: var(--accent);
 }
 
+.icon-btn-copy {
+  color: var(--text-muted, #5a564c);
+}
+
+.icon-btn-copy:hover {
+  background: var(--status-default-bg);
+  color: var(--accent-strong);
+}
+
 .icon-btn-edit:hover {
   background: var(--status-default-bg);
   color: var(--accent-strong);
@@ -2280,6 +2289,20 @@ onMounted(async () => {
   padding: 6px 10px 10px;
   border-top: 1px solid var(--border-soft);
   margin-top: 4px;
+}
+
+/* Плитка: кнопки делят ширину карточки поровну и сжимаются в узких (S),
+   чтобы «Удалить» не обрезалась */
+.work-tile .work-card-actions {
+  justify-content: space-between;
+  gap: 2px;
+  padding: 6px 6px 8px;
+}
+
+.work-tile .work-card-actions .icon-btn {
+  flex: 0 1 32px;
+  min-width: 0;
+  margin-left: 0;
 }
 
 .cards-empty {
@@ -2612,5 +2635,66 @@ onMounted(async () => {
   height: 10px;
   border-radius: 50%;
   flex-shrink: 0;
+}
+
+/* === Правка ячеек таблицы === */
+.ec {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: calc(100% + 8px);
+  min-height: 28px;
+  margin: -4px -4px;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: text;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ec .cell-clamp {
+  min-width: 0;
+}
+
+/* карандаш — поверх текста и только при наведении, место под него не резервируем */
+.ec-pen {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  padding: 3px;
+  border-radius: 4px;
+  background: #fff;
+  font-size: 10px;
+  color: #a39d90;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.ec:hover {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #e2d9c3;
+}
+
+.ec:hover .ec-pen {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .ec-pen { display: none; }
+}
+
+.ec-updating {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.ec-status,
+.ec-tags {
+  cursor: pointer;
+}
+
+.vt-row.clickable-row {
+  cursor: default;
 }
 </style>

@@ -13,7 +13,9 @@
       <div class="sidebar-content">
         <div class="sidebar-top">
           <!-- свёрнутое меню (80px) — короткий знак, полное название не помещается -->
-          <div class="logo" :class="{ 'logo-short': collapsed }" :title="collapsed ? 'ART CRM' : undefined" @click="toggleCollapsed">{{ collapsed ? 'AC' : 'ART CRM' }}</div>
+          <div class="logo" :class="{ 'logo-short': collapsed }" :title="collapsed ? 'ArtCRM — развернуть меню' : 'Свернуть меню'" @click="toggleCollapsed">
+            <BrandLogo :mark-only="collapsed" :size="collapsed ? 34 : 32" />
+          </div>
           <a-menu theme="dark" mode="inline" :selectedKeys="[selectedKey]" @click="onMenuClick">
             <a-menu-item key="dashboard">
               <PictureOutlined />
@@ -116,12 +118,13 @@
 
         <!-- Синхронизация: отправить изменения и загрузить все данные на устройство -->
         <div class="install-wrapper">
-          <a-button class="install-btn" :title="collapsed ? 'Синхронизация' : syncTitle" @click="startFullSync">
+          <a-button class="install-btn" :class="{ 'sync-attn': syncNeverDone }" :title="collapsed ? (syncHint || 'Синхронизация') : syncTitle" @click="startFullSync">
             <template #icon>
               <SyncOutlined :spin="syncBusy" />
             </template>
             <span v-if="!collapsed">Синхронизация</span>
           </a-button>
+          <div v-if="!collapsed && syncHint" class="sync-hint" :class="{ 'sync-hint-new': !fullSync.lastAt }">{{ syncHint }}</div>
         </div>
 
         <!-- Установить как приложение (PWA) -->
@@ -159,7 +162,7 @@
     <Teleport to="body">
       <div v-if="mobileMenuOpen" class="custom-sider mobile-menu-overlay">
         <div class="mobile-menu-header">
-          <div class="logo">ART CRM</div>
+          <div class="logo"><BrandLogo :size="30" /></div>
         </div>
         <div class="mobile-menu-body">
           <a-menu theme="dark" mode="inline" :selectedKeys="[selectedKey]" @click="onMobileMenuClick">
@@ -276,13 +279,14 @@
 
         <!-- Синхронизация: отправить изменения и загрузить все данные на устройство -->
         <div class="install-wrapper">
-          <a-button class="install-btn" @click="handleFullSyncMobile">
+          <a-button class="install-btn" :class="{ 'sync-attn': syncNeverDone }" @click="handleFullSyncMobile">
             <template #icon>
               <SyncOutlined :spin="syncBusy" />
             </template>
             <span>Синхронизация</span>
           </a-button>
-          <div v-if="syncTitle" class="sync-last">{{ syncTitle }}</div>
+          <div v-if="syncHint" class="sync-hint" :class="{ 'sync-hint-new': !fullSync.lastAt }">{{ syncHint }}</div>
+          <div v-else-if="syncTitle" class="sync-last">{{ syncTitle }}</div>
         </div>
 
         <!-- Установить как приложение (PWA) -->
@@ -346,6 +350,7 @@
 </template>
 
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 import { SHOW_BIO_CV } from '@/services/features.js'
 import { ref, computed, watch, onMounted } from "vue";
 import { useRouter } from "vue-router";
@@ -508,6 +513,20 @@ const syncTitle = computed(() => {
   if (!fullSync.lastAt) return mode ? 'Только с устройства' : ''
   const d = dayjs(fullSync.lastAt)
   return `${mode}Последняя: ${d.isSame(dayjs(), 'day') ? 'сегодня в ' + d.format('HH:mm') : d.format('DD.MM.YYYY HH:mm')}`
+})
+
+// Подсказка под кнопкой: ещё ни разу не синхронизировали на этом устройстве —
+// объясняем, зачем она (работа без интернета); давно не синхронизировали —
+// напоминаем, что данные на устройстве могли устареть.
+const SYNC_STALE_DAYS = 7
+// ни разу не синхронизировали — на кнопке точка-напоминание
+const syncNeverDone = computed(() => fullSync.lastAtLoaded && !fullSync.lastAt && !syncBusy.value)
+const syncHint = computed(() => {
+  if (syncBusy.value || !fullSync.lastAtLoaded) return ''
+  if (!fullSync.lastAt) return 'Хотите работать без интернета? Нажмите «Синхронизация» — работы, клиенты и картинки сохранятся на этом устройстве.'
+  const days = dayjs().diff(dayjs(fullSync.lastAt), 'day')
+  if (days >= SYNC_STALE_DAYS) return `Последняя синхронизация — ${dayjs(fullSync.lastAt).format('DD.MM.YYYY')}. Обновите, чтобы без интернета видеть свежие данные.`
+  return ''
 })
 
 function handleFullSyncMobile() {
@@ -701,19 +720,15 @@ const handleLogout = (opts) => {
   cursor: pointer;
   height: 64px;
   margin: 16px;
-  color: var(--text-title);
-  font-family: 'Cormorant Garamond', serif;
-  font-weight: 600;
-  font-size: 24px;
-  letter-spacing: 0.06em;
-  text-align: center;
+  padding: 0 10px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  transition: all 0.3s ease;
+  justify-content: flex-start;
+  /* логотип «Мазок» (components/BrandLogo.vue) — без рамки и подложки */
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  transition: background-color 0.25s ease;
 }
 
 .logo-short {
@@ -722,9 +737,16 @@ const handleLogout = (opts) => {
   white-space: nowrap;
 }
 
-.logo:hover {
-  border-color: var(--accent);
-  color: var(--accent-strong);
+/* подсветка — только с мышью (на телефоне «залипала» после нажатия) и не в мобильном меню */
+@media (hover: hover) {
+  .desktop-sider .logo:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+}
+
+.logo-short {
+  justify-content: center;
+  padding: 0;
 }
 
 /* Сканировать QR код — только мобильное меню, над девайдером */
@@ -781,6 +803,47 @@ const handleLogout = (opts) => {
   background: var(--accent) !important;
   border-color: var(--accent) !important;
   color: #17161a !important;
+}
+
+.sync-hint {
+  margin-top: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-faint, #8f8c84);
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 8px;
+}
+
+/* ещё ни разу — подсказка заметнее, с золотой полоской */
+.sync-hint-new {
+  color: var(--text-body, #e7e4dd);
+  background: rgba(200, 183, 137, 0.12);
+  border-left: 3px solid var(--accent, #c8b789);
+}
+
+/* точка-напоминание на кнопке «Синхронизация» */
+.install-btn.sync-attn {
+  position: relative;
+  overflow: visible;
+}
+
+.install-btn.sync-attn::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  background: #d4553a;
+  border: 2px solid var(--bg, #0f0f11);
+  border-radius: 50%;
+  animation: sync-attn-pulse 2s ease-in-out infinite;
+}
+
+@keyframes sync-attn-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.25); opacity: 0.7; }
 }
 
 .sync-last {

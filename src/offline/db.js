@@ -45,6 +45,7 @@ export const idbGet = (storeName, key) => run(storeName, 'readonly', s => s.get(
 export const idbPut = (storeName, value, key) => run(storeName, 'readwrite', s => (key === undefined ? s.put(value) : s.put(value, key)))
 export const idbDelete = (storeName, key) => run(storeName, 'readwrite', s => s.delete(key))
 export const idbGetAll = (storeName) => run(storeName, 'readonly', s => s.getAll())
+export const idbGetAllKeys = (storeName) => run(storeName, 'readonly', s => s.getAllKeys())
 export const idbClear = (storeName) => run(storeName, 'readwrite', s => s.clear())
 
 // Стереть всё сохранённое на устройстве: базу и кеши картинок service worker'а

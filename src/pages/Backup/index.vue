@@ -10,12 +10,15 @@
 
     <div class="backup-container">
       <BackupPanel />
+      <!-- бекап с устройства: из данных синхронизации, без сервера и интернета -->
+      <LocalBackupPanel />
 
       <section class="backup-info">
         <div class="section-heading">Как это работает</div>
         <ul>
           <li><b>Данные</b> скачиваются сразу: таблица Excel (по листу на работы, художников, контакты, продажи, ссылки, выставки, задачи, заметки, справочники) и полная копия всех записей data.json.</li>
           <li><b>Файлы</b> — архив всех загруженных картинок и файлов. Он собирается на сервере, это может занять несколько минут; когда архив будет готов, придёт уведомление. Скачать его можно в течение 24 часов.</li>
+          <li><b>Бекап с устройства</b> собирается прямо в браузере из данных последней «Синхронизации»: таблицы для Excel, data.json и картинки, сохранённые на устройстве. Работает и без интернета.</li>
           <li>Рекомендуем делать бекап регулярно, например раз в месяц, и хранить копии в надёжном месте.</li>
         </ul>
       </section>
@@ -26,6 +29,7 @@
 <script setup>
 import MobileMenuButton from '@/components/MobileMenuButton.vue'
 import BackupPanel from '@/components/BackupPanel.vue'
+import LocalBackupPanel from '@/components/LocalBackupPanel.vue'
 </script>
 
 <style scoped>

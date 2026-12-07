@@ -385,9 +385,9 @@ onMounted(() => {
 .ip-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   width: 100%;
-  padding: 8px 12px;
+  padding: 12px 14px;
   font: inherit;
   text-align: left;
   color: inherit;
@@ -418,12 +418,16 @@ onMounted(() => {
 }
 
 .ip-row-main {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
 }
 
 .ip-row-name {
   overflow: hidden;
+  line-height: 1.35;
   font-weight: 600;
   color: #211f1a;
   white-space: nowrap;
@@ -432,6 +436,7 @@ onMounted(() => {
 
 .ip-row-meta {
   overflow: hidden;
+  line-height: 1.4;
   font-size: 12px;
   color: #7c7669;
   white-space: nowrap;
@@ -439,7 +444,11 @@ onMounted(() => {
 }
 
 .ip-row-status {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
   text-align: right;
 }
 

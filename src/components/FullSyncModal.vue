@@ -92,6 +92,8 @@
           <template v-if="usedText"> Занято на устройстве: {{ usedText }}.</template>
         </div>
       </div>
+      <!-- после синхронизации — бекап с устройства из только что загруженных данных -->
+      <LocalBackupPanel compact class="fs-backup" />
       <div class="fs-buttons">
         <a-button type="primary" @click="cancelFullSync">Закрыть</a-button>
       </div>
@@ -119,6 +121,7 @@ import { computed } from 'vue'
 import { CheckCircleFilled } from '@ant-design/icons-vue'
 import { fullSync, startFullSync, chooseImages, cancelFullSync } from '@/offline/fullSync.js'
 import { network } from '@/offline/network.js'
+import LocalBackupPanel from '@/components/LocalBackupPanel.vue'
 
 const busy = computed(() => ['send', 'data'].includes(fullSync.phase))
 const images = computed(() => fullSync.images)
@@ -264,6 +267,10 @@ function restart() {
 .fs-option-plain {
   background: #fff;
   border-style: dashed;
+}
+
+.fs-backup {
+  margin-top: 14px;
 }
 
 .fs-free {

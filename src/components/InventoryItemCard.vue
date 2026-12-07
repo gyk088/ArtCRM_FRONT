@@ -14,24 +14,52 @@
       </div>
     </div>
 
-    <div v-if="item.status !== 'pending'" class="iic-already" :class="`st-${item.status}`">
-      {{ STATUS_LABELS[item.status] }}<template v-if="item.checked_at"> · {{ formatTime(item.checked_at) }}</template>
-      <template v-if="item.checked_by"> ({{ personName(item.checked_by) }})</template>
-      <template v-if="item.found_location"> · найдена: {{ item.found_location }}</template>
-      <span v-if="item._pending" class="iic-pending">ждёт отправки</span>
-    </div>
-
     <template v-if="editable">
-      <div class="iic-actions">
-        <a-button type="primary" size="large" class="iic-btn iic-found" :loading="saving === 'found'" @click="save('found')">
-          <CheckOutlined /> На месте
-        </a-button>
-        <a-button size="large" class="iic-btn" :class="{ 'iic-active': showElsewhere }" @click="showElsewhere = !showElsewhere">
-          <EnvironmentOutlined /> В другом месте
-        </a-button>
-        <a-button size="large" danger class="iic-btn" :loading="saving === 'missing'" @click="save('missing')">
-          <CloseOutlined /> Не найдена
-        </a-button>
+      <!-- Статус работы: переключатель из трёх сегментов. Размеры фиксированы —
+           при нажатии ничего не сдвигается (вместо значка загрузки сегмент бледнеет) -->
+      <div class="iic-status" role="radiogroup" aria-label="Статус работы">
+        <button
+          type="button"
+          role="radio"
+          class="iic-seg seg-found"
+          :class="{ on: item.status === 'found', busy: saving === 'found' }"
+          :aria-checked="item.status === 'found'"
+          :aria-disabled="!!saving"
+          @click="!saving && save('found')"
+        >
+          <CheckOutlined /><span>На месте</span>
+        </button>
+        <button
+          type="button"
+          role="radio"
+          class="iic-seg seg-misplaced"
+          :class="{ on: item.status === 'misplaced', open: showElsewhere && item.status !== 'misplaced', busy: saving === 'misplaced' }"
+          :aria-checked="item.status === 'misplaced'"
+          :aria-disabled="!!saving"
+          @click="!saving && (showElsewhere = !showElsewhere)"
+        >
+          <EnvironmentOutlined /><span>В другом месте</span>
+        </button>
+        <button
+          type="button"
+          role="radio"
+          class="iic-seg seg-missing"
+          :class="{ on: item.status === 'missing', busy: saving === 'missing' }"
+          :aria-checked="item.status === 'missing'"
+          :aria-disabled="!!saving"
+          @click="!saving && save('missing')"
+        >
+          <CloseOutlined /><span>Не найдена</span>
+        </button>
+      </div>
+
+      <!-- кто и когда отметил — строка всегда на месте (не сдвигает кнопки) -->
+      <div class="iic-checked">
+        <template v-if="item.status !== 'pending'">
+          {{ item.checked_at ? `Отмечено ${formatTime(item.checked_at)}` : 'Отмечено' }}<template v-if="item.checked_by"> · {{ personName(item.checked_by) }}</template><template v-if="item.found_location"> · найдена: <b>{{ item.found_location }}</b></template>
+          <span v-if="item._pending" class="iic-pending">ждёт отправки</span>
+        </template>
+        <template v-else>Ещё не проверена</template>
       </div>
 
       <div v-if="showElsewhere" class="iic-elsewhere">
@@ -48,7 +76,6 @@
 
       <div class="iic-extra">
         <a-radio-group v-model:value="condition" :options="CONDITION_OPTIONS" option-type="button" class="iic-condition" />
-        <a-textarea v-model:value="comment" :auto-size="{ minRows: 1, maxRows: 4 }" :maxlength="1000" placeholder="Комментарий (по желанию)" />
         <div class="iic-photo-row">
           <label class="iic-photo-btn">
             <CameraOutlined /> {{ photo ? 'Заменить фото' : 'Фото-подтверждение' }}
@@ -58,13 +85,19 @@
           <img v-if="photo?.thumb_url || photo?.url" :src="photo.thumb_url || photo.url" class="iic-photo" alt="Фото-подтверждение" />
           <a-button v-if="photo" size="small" type="link" danger @click="removePhoto">убрать</a-button>
         </div>
+        <a-textarea v-model:value="comment" :auto-size="{ minRows: 3, maxRows: 8 }" :maxlength="1000" placeholder="Комментарий (по желанию): где именно висит, что заметили…" class="iic-comment" />
         <a-button v-if="item.status !== 'pending' && dirty" :loading="saving === 'details'" @click="save(null)">Сохранить комментарий и фото</a-button>
         <a-button v-if="item.status !== 'pending'" type="link" size="small" class="iic-reset" :loading="saving === 'pending'" @click="save('pending')">
           Снять отметку
         </a-button>
       </div>
     </template>
-    <p v-else class="iic-hint">Инвентаризация завершена — отметки не меняются.</p>
+    <template v-else>
+      <div class="iic-checked">
+        <b :class="`st-text-${item.status}`">{{ STATUS_LABELS[item.status] }}</b><template v-if="item.checked_at"> · {{ formatTime(item.checked_at) }}</template><template v-if="item.checked_by"> · {{ personName(item.checked_by) }}</template><template v-if="item.found_location"> · найдена: {{ item.found_location }}</template>
+      </div>
+      <p class="iic-hint">Инвентаризация завершена — отметки не меняются.</p>
+    </template>
   </div>
 </template>
 
@@ -171,6 +204,8 @@ async function save(status) {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  /* кнопки отметки подстраиваются под ширину самой карточки (шторка, сканер, телефон) */
+  container-type: inline-size;
 }
 
 .iic-head {
@@ -196,16 +231,21 @@ async function save(status) {
 }
 
 .iic-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
 }
 
 .iic-name {
+  line-height: 1.3;
   font-size: 17px;
   font-weight: 600;
   color: #211f1a;
 }
 
 .iic-meta {
+  line-height: 1.4;
   font-size: 13px;
   color: #5a564c;
 }
@@ -214,18 +254,6 @@ async function save(status) {
   font-family: ui-monospace, monospace;
 }
 
-.iic-already {
-  padding: 8px 10px;
-  font-size: 13px;
-  font-weight: 500;
-  background: #f6f1e4;
-  border-radius: 8px;
-}
-
-.iic-already.st-found { color: #2e7d4f; background: #eaf5ee; }
-.iic-already.st-misplaced { color: #8a540a; background: #fbf1e1; }
-.iic-already.st-missing { color: #9b2c1f; background: #fbecea; }
-
 .iic-pending {
   margin-left: 6px;
   font-size: 11px;
@@ -233,34 +261,16 @@ async function save(status) {
   color: #7c7669;
 }
 
-.iic-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.iic-btn {
-  height: 52px !important;
-  white-space: normal;
-  line-height: 1.2;
-}
-
-.iic-found,
-.iic-found:hover {
-  background: #2e7d4f !important;
-  border-color: #2e7d4f !important;
-}
-
-.iic-active {
-  color: #8a540a !important;
-  border-color: #d98b2b !important;
-  background: #fbf1e1 !important;
-}
-
 .iic-elsewhere {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
+}
+
+.iic-elsewhere :deep(.ant-select),
+.iic-elsewhere :deep(.ant-select-selector) {
+  width: 100% !important;
+  min-width: 0;
 }
 
 .iic-full {
@@ -280,7 +290,11 @@ async function save(status) {
 .iic-extra {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
+}
+
+.iic-comment {
+  line-height: 1.5;
 }
 
 .iic-condition {
@@ -335,9 +349,106 @@ async function save(status) {
   padding: 0;
 }
 
-@media (max-width: 480px) {
-  .iic-actions {
-    grid-template-columns: minmax(0, 1fr);
+/* === Переключатель статуса === */
+.iic-status {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: #f6f3ec;
+  border: 1px solid #e6e0d2;
+  border-radius: 14px;
+}
+
+.iic-seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #4f4a40;
+  text-align: center;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  /* только цвет — без изменения размеров, ничего не прыгает */
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.iic-seg :deep(.anticon) {
+  flex: none;
+  font-size: 17px;
+}
+
+.iic-seg:hover:not(.on):not([aria-disabled='true']) {
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.iic-seg:focus-visible {
+  outline: 2px solid #8a6d2f;
+  outline-offset: 1px;
+}
+
+.iic-seg[aria-disabled='true'] {
+  cursor: default;
+}
+
+.iic-seg.busy {
+  opacity: 0.55;
+}
+
+.seg-found :deep(.anticon) { color: #2e7d4f; }
+.seg-misplaced :deep(.anticon) { color: #b4690e; }
+.seg-missing :deep(.anticon) { color: #b5482b; }
+
+.iic-seg.on {
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.iic-seg.on :deep(.anticon) {
+  color: #fff;
+}
+
+.seg-found.on { background: #2e7d4f; }
+.seg-misplaced.on { background: #c27a1c; }
+.seg-missing.on { background: #b5482b; }
+
+/* «В другом месте» раскрыто, но ещё не отмечено */
+.seg-misplaced.open {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #d98b2b;
+}
+
+.iic-checked {
+  min-height: 18px;
+  margin-top: -4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #7c7669;
+}
+
+.st-text-found { color: #2e7d4f; }
+.st-text-misplaced { color: #b4690e; }
+.st-text-missing { color: #b5482b; }
+.st-text-pending { color: #7c7669; }
+
+/* узкая карточка: иконка над подписью, высота та же */
+@container (max-width: 520px) {
+  .iic-seg {
+    flex-direction: column;
+    gap: 3px;
+    height: 62px;
+    padding: 4px;
+    font-size: 13px;
   }
 }
 </style>

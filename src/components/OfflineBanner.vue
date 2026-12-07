@@ -11,6 +11,10 @@
         <template v-else>Открываются только сохранённые на этом устройстве данные.</template>
         Новые и изменённые работы (с фото), ссылки, контакты, заметки и продажи сохранятся
         на этом устройстве и отправятся, когда появится интернет.
+        <template v-if="neverSynced">
+          <br /><b class="ob-tip">Совет:</b> чтобы в следующий раз без интернета были доступны все работы, клиенты
+          и картинки, заранее, пока есть сеть, нажмите в меню «Синхронизация».
+        </template>
       </span>
       <button type="button" class="ob-close" aria-label="Скрыть" title="Скрыть" @click="collapse">
         <CloseOutlined />
@@ -38,6 +42,7 @@ import { computed, ref } from 'vue'
 import { CloseOutlined, WifiOutlined } from '@ant-design/icons-vue'
 import dayjs from 'dayjs'
 import { network } from '@/offline/network.js'
+import { fullSync } from '@/offline/fullSync.js'
 
 const KEY = 'artcrm-offline-banner-collapsed'
 const read = () => { try { return sessionStorage.getItem(KEY) === '1' } catch { return false } }
@@ -46,6 +51,9 @@ const write = (v) => { try { v ? sessionStorage.setItem(KEY, '1') : sessionStora
 const collapsed = ref(read())
 const collapse = () => { collapsed.value = true; write(true) }
 const expand = () => { collapsed.value = false; write(false) }
+
+// на этом устройстве ещё ни разу не нажимали «Синхронизацию»
+const neverSynced = computed(() => fullSync.lastAtLoaded && !fullSync.lastAt)
 
 const cachedText = computed(() => {
   if (!network.cachedAt) return ''
@@ -78,6 +86,10 @@ const cachedText = computed(() => {
 
 .ob-text {
   min-width: 0;
+}
+
+.ob-tip {
+  color: #c8b789;
 }
 
 .ob-icon {

@@ -1,11 +1,11 @@
-import { fileUrl } from '@/services/const.js'
+import { fileUrl, sameOriginFileUrl } from '@/services/const.js'
 
 // Скачивание через fetch + blob, чтобы задать корректное имя файла.
 // Файл берём из /files/ на том же домене, что и фронт (CORS не нужен).
 export async function downloadFile(file) {
   if (!file?.id || !file?.ext) return
 
-  const url = fileUrl(file)
+  const url = sameOriginFileUrl(fileUrl(file))
   const base = file.name || file.filename || 'file'
   const filename = base.toLowerCase().endsWith(`.${file.ext.toLowerCase()}`)
     ? base

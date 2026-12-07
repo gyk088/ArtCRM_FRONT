@@ -4,6 +4,7 @@
 import jsPDF from 'jspdf'
 import html2canvas from 'html2canvas'
 import { escapeHtml } from './textPdf.js'
+import { sameOriginFileUrl } from '@/services/const.js'
 
 const PAGE_W = 794 // A4 книжный при 96 dpi
 const PAGE_H = 1123
@@ -38,7 +39,8 @@ const STYLE = `
   </style>`
 
 // картинки — заранее в data URL: html2canvas не ждёт загрузку чужих <img>
-async function toDataUrl(url) {
+async function toDataUrl(rawUrl) {
+  const url = sameOriginFileUrl(rawUrl)
   if (!url) return ''
   try {
     const resp = await fetch(url)
